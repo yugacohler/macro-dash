@@ -1,7 +1,10 @@
+import { sampleYield } from "../../data/curveGaps";
 import {
   TEN_YEAR_MONTHS,
   TWO_YEAR_MONTHS,
   isInverted2s10s,
+  observationAt,
+  read2s10s,
   requireYield,
   spread2s10sPct,
   spreadToBasisPoints,
@@ -64,7 +67,12 @@ export interface ContourLine {
 }
 
 export type SampleProvenance =
-  "model-anchor" | "interpolated-month" | "interpolated-tenor" | "interpolated-month-and-tenor";
+  | "model-anchor"
+  | "interpolated-month"
+  | "interpolated-tenor"
+  | "interpolated-month-and-tenor"
+  | "official-print"
+  | "not-published";
 
 export interface PlanSample {
   date: string;
@@ -199,20 +207,58 @@ export function buildPlanField(
   for (let timeIndex = 0; timeIndex < timeCount; timeIndex += 1) {
     const snapshot = dataset.snapshots[timeIndex];
     if (!snapshot) continue;
-    const knotYields = knots.map((months) => requireYield(snapshot, months));
-    const twoYear = requireYield(snapshot, TWO_YEAR_MONTHS);
-    const tenYear = requireYield(snapshot, TEN_YEAR_MONTHS);
-    spreads[timeIndex] = tenYear - twoYear;
-    inverted[timeIndex] = twoYear > tenYear ? 1 : 0;
+    if (dataset.isSynthetic) {
+      const knotYields = knots.map((months) => requireYield(snapshot, months));
+      const twoYear = requireYield(snapshot, TWO_YEAR_MONTHS);
+      const tenYear = requireYield(snapshot, TEN_YEAR_MONTHS);
+      spreads[timeIndex] = tenYear - twoYear;
+      inverted[timeIndex] = twoYear > tenYear ? 1 : 0;
+
+      let runStart: number | null = null;
+      const spans: { m0: number; m1: number }[] = [];
+      for (let maturityIndex = 0; maturityIndex < maturityCount; maturityIndex += 1) {
+        const months = maturityMonths[maturityIndex];
+        if (months === undefined) continue;
+        const yieldPct = yieldAlongLogMaturity(months, knots, knotYields);
+        yields[timeIndex * maturityCount + maturityIndex] = yieldPct;
+        const hot = segmentInversion(yieldPct, months, twoYear, tenYear) > 0;
+        if (hot && runStart === null) runStart = maturityIndex;
+        if (!hot && runStart !== null) {
+          spans.push({ m0: runStart, m1: maturityIndex - 1 });
+          runStart = null;
+        }
+      }
+      if (runStart !== null) spans.push({ m0: runStart, m1: maturityCount - 1 });
+      if (spans.length > 0) hatch.push({ dateIndex: timeIndex, spans });
+      continue;
+    }
+
+    const twoYear = observationAt(snapshot, TWO_YEAR_MONTHS);
+    const tenYear = observationAt(snapshot, TEN_YEAR_MONTHS);
+    const spread = read2s10s(snapshot);
+    spreads[timeIndex] = spread === null ? Number.NaN : spread;
+    inverted[timeIndex] = spread !== null && spread < 0 ? 1 : 0;
 
     let runStart: number | null = null;
     const spans: { m0: number; m1: number }[] = [];
     for (let maturityIndex = 0; maturityIndex < maturityCount; maturityIndex += 1) {
       const months = maturityMonths[maturityIndex];
       if (months === undefined) continue;
-      const yieldPct = yieldAlongLogMaturity(months, knots, knotYields);
-      yields[timeIndex * maturityCount + maturityIndex] = yieldPct;
-      const hot = segmentInversion(yieldPct, months, twoYear, tenYear) > 0;
+      const yieldPct = sampleYield(knots, snapshot, months);
+      const vertex = timeIndex * maturityCount + maturityIndex;
+      if (yieldPct === null) {
+        yields[vertex] = Number.NaN;
+        if (runStart !== null) {
+          spans.push({ m0: runStart, m1: maturityIndex - 1 });
+          runStart = null;
+        }
+        continue;
+      }
+      yields[vertex] = yieldPct;
+      const hot =
+        twoYear !== undefined &&
+        tenYear !== undefined &&
+        segmentInversion(yieldPct, months, twoYear.yieldPct, tenYear.yieldPct) > 0;
       if (hot && runStart === null) runStart = maturityIndex;
       if (!hot && runStart !== null) {
         spans.push({ m0: runStart, m1: maturityIndex - 1 });
@@ -251,6 +297,14 @@ export function bilinearYield(field: PlanField, timeIndex: number, maturityIndex
   const y10 = at(t1, m0);
   const y01 = at(t0, m1);
   const y11 = at(t1, m1);
+  if (
+    !Number.isFinite(y00) ||
+    !Number.isFinite(y10) ||
+    !Number.isFinite(y01) ||
+    !Number.isFinite(y11)
+  ) {
+    return Number.NaN;
+  }
   const y0 = y00 + (y10 - y00) * tf;
   const y1 = y01 + (y11 - y01) * tf;
   return y0 + (y1 - y0) * mf;
@@ -440,6 +494,14 @@ export function marchContours(
         const v10 = yields[(timeIndex + 1) * maturityCount + maturityIndex] ?? 0;
         const v01 = yields[timeIndex * maturityCount + maturityIndex + 1] ?? 0;
         const v11 = yields[(timeIndex + 1) * maturityCount + maturityIndex + 1] ?? 0;
+        if (
+          !Number.isFinite(v00) ||
+          !Number.isFinite(v10) ||
+          !Number.isFinite(v01) ||
+          !Number.isFinite(v11)
+        ) {
+          continue;
+        }
         segments.push(...cellSegments(v00, v10, v11, v01, level, timeIndex, maturityIndex));
       }
     }
@@ -500,6 +562,24 @@ export function sampleCurve(
   const snapshot = dataset.snapshots[dateIndex];
   if (!snapshot) throw new Error(`No snapshot at index ${dateIndex}`);
   const knots = dataset.maturityMonths;
+  if (!dataset.isSynthetic) {
+    const yieldPct = sampleYield(knots, snapshot, maturityMonths);
+    const onTenor = knots.some((months) => Math.abs(months - maturityMonths) < 1e-4);
+    const spread = read2s10s(snapshot);
+    const provenance: SampleProvenance =
+      yieldPct === null ? "not-published" : onTenor ? "official-print" : "interpolated-tenor";
+    return {
+      date: snapshot.date,
+      dateIndex,
+      maturityMonths,
+      yieldPct: yieldPct ?? Number.NaN,
+      spread2s10sPct: spread ?? Number.NaN,
+      spreadBp: spread === null ? Number.NaN : spreadToBasisPoints(spread),
+      inverted: spread !== null && spread < 0,
+      provenance,
+      sourceType: yieldPct !== null && onTenor ? "observed" : "interpolated",
+    };
+  }
   const knotYields = knots.map((months) => requireYield(snapshot, months));
   const yieldPct = yieldAlongLogMaturity(maturityMonths, knots, knotYields);
   const sourceType = snapshot.observations[0]?.sourceType ?? "interpolated";
@@ -533,6 +613,10 @@ export function provenanceLabel(provenance: SampleProvenance): string {
       return "Interpolated between tenors";
     case "interpolated-month-and-tenor":
       return "Interpolated month, between tenors";
+    case "official-print":
+      return "Official print";
+    case "not-published":
+      return "Not published";
     default: {
       const exhaustive: never = provenance;
       return exhaustive;
@@ -577,20 +661,25 @@ export function compareDates(
   const primary = dataset.snapshots[primaryIndex];
   const comparison = dataset.snapshots[comparisonIndex];
   if (!primary || !comparison) throw new Error("Comparison date is outside the dataset");
-  const tenors = dataset.maturityMonths.map((maturityMonths) => {
-    const primaryPct = requireYield(primary, maturityMonths);
-    const comparisonPct = requireYield(comparison, maturityMonths);
-    const deltaPct = primaryPct - comparisonPct;
-    return {
-      maturityMonths,
-      primaryPct,
-      comparisonPct,
-      deltaPct,
-      deltaBp: Math.round(deltaPct * 100),
-    };
+  const tenors = dataset.maturityMonths.flatMap((maturityMonths) => {
+    const primaryObservation = observationAt(primary, maturityMonths);
+    const comparisonObservation = observationAt(comparison, maturityMonths);
+    if (!primaryObservation || !comparisonObservation) return [];
+    const deltaPct = primaryObservation.yieldPct - comparisonObservation.yieldPct;
+    return [
+      {
+        maturityMonths,
+        primaryPct: primaryObservation.yieldPct,
+        comparisonPct: comparisonObservation.yieldPct,
+        deltaPct,
+        deltaBp: Math.round(deltaPct * 100),
+      },
+    ];
   });
-  const primarySpreadPct = spread2s10sPct(primary);
-  const comparisonSpreadPct = spread2s10sPct(comparison);
+  const primarySpread = read2s10s(primary);
+  const comparisonSpread = read2s10s(comparison);
+  const primarySpreadPct = primarySpread ?? Number.NaN;
+  const comparisonSpreadPct = comparisonSpread ?? Number.NaN;
   const spreadDeltaPct = primarySpreadPct - comparisonSpreadPct;
   return {
     primaryDate: primary.date,
@@ -621,7 +710,8 @@ export function inversionBands(dataset: YieldCurveDataset): InversionBand[] {
   const bands: InversionBand[] = [];
   let start: number | null = null;
   dataset.snapshots.forEach((snapshot, index) => {
-    const hot = isInverted2s10s(snapshot);
+    const spread = read2s10s(snapshot);
+    const hot = spread !== null && spread < 0;
     if (hot && start === null) start = index;
     if (!hot && start !== null) {
       bands.push(band(dataset, start, index - 1));
@@ -710,6 +800,7 @@ const MONTHS = [
 export function timeAxisTicks(dates: readonly string[], window: TimeWindow): TimeTick[] {
   const span = window.end - window.start;
   const ticks: TimeTick[] = [];
+  const seen = new Set<string>();
   for (let index = window.start; index <= window.end; index += 1) {
     const date = dates[index];
     if (!date) continue;
@@ -717,19 +808,35 @@ export function timeAxisTicks(dates: readonly string[], window: TimeWindow): Tim
     if (!match) continue;
     const year = Number(match[1]);
     const month = Number(match[2]);
+    const day = match[3];
     let label: string | null = null;
+    let bucket: string | null = null;
     if (span > 180) {
-      if (month === 1 && year % 5 === 0) label = String(year);
+      if (month === 1 && year % 5 === 0) {
+        label = String(year);
+        bucket = label;
+      }
     } else if (span > 48) {
-      if (month === 1) label = String(year);
+      if (month === 1) {
+        label = String(year);
+        bucket = label;
+      }
     } else if (span > 8) {
       if (month === 1 || month === 4 || month === 7 || month === 10) {
         label = span > 24 ? `${MONTHS[month - 1] ?? ""} ${year}` : `${MONTHS[month - 1] ?? ""}`;
+        bucket = `${year}-${month}`;
       }
-    } else {
+    } else if (day === "01") {
       label = MONTHS[month - 1] ?? null;
+      bucket = `${year}-${month}`;
+    } else {
+      label = String(Number(day));
+      bucket = date;
     }
-    if (label) ticks.push({ index, label });
+    if (label && bucket && !seen.has(bucket)) {
+      seen.add(bucket);
+      ticks.push({ index, label });
+    }
   }
   return ticks;
 }

@@ -7,6 +7,7 @@ import {
   plotBoxFor,
   polylinePath,
   spansForVertices,
+  vertexRuns,
   yieldToPlotY,
   type RibbonCurve,
   type RibbonInspection,
@@ -21,11 +22,13 @@ const TENOR_LABELS_COMPACT = [3, 24, 120, 360] as const;
 export function RibbonPlot({
   curves,
   inspection,
+  synthetic,
   onHover,
   onSelect,
 }: {
   curves: readonly RibbonCurve[];
   inspection: RibbonInspection | null;
+  synthetic: boolean;
   onHover: (inspection: RibbonInspection | null) => void;
   onSelect: (inspection: RibbonInspection) => void;
 }) {
@@ -53,18 +56,28 @@ export function RibbonPlot({
   }, []);
 
   const box = plotBoxFor(size.width, size.height);
+  const maturityMin = synthetic ? 3 : 1;
+  const xOf = (months: number) => maturityToPlotX(months, box, maturityMin, 360);
   const hero = curves[curves.length - 1];
   const ghosts = curves.slice(0, -1);
-  const tenorLabels = box.compact ? TENOR_LABELS_COMPACT : TENOR_LABELS;
+  const tenorLabels = synthetic
+    ? box.compact
+      ? TENOR_LABELS_COMPACT
+      : TENOR_LABELS
+    : box.compact
+      ? [1, 24, 120, 360]
+      : [1, 12, 24, 60, 120, 360];
 
-  const heroPath = hero
-    ? polylinePath(
-        hero.vertices.map((vertex) => ({
-          x: maturityToPlotX(vertex.maturityMonths, box),
-          y: yieldToPlotY(vertex.yieldPct, box),
-        })),
+  const heroPaths = hero
+    ? vertexRuns(hero.vertices).map((run) =>
+        polylinePath(
+          run.map((vertex) => ({
+            x: xOf(vertex.maturityMonths),
+            y: yieldToPlotY(vertex.yieldPct, box),
+          })),
+        ),
       )
-    : "";
+    : [];
 
   return (
     <div ref={frame} className="ribbon-plot h-full w-full overflow-hidden">
@@ -74,9 +87,13 @@ export function RibbonPlot({
           height={size.height}
           role="group"
           className="block touch-manipulation"
-          aria-label={`Synthetic yield curve for ${formatLongDate(hero.date)}, ${
-            hero.inverted ? "inverted" : "upward"
-          }, 2s10s ${formatSpreadBp(hero.spread2s10sPct)}. Logarithmic maturity, yield in percent per annum.`}
+          aria-label={`${synthetic ? "Synthetic yield curve" : "Treasury par yield curve"} for ${formatLongDate(hero.date)}, ${
+            Number.isFinite(hero.spread2s10sPct)
+              ? hero.inverted
+                ? "inverted"
+                : "upward"
+              : "spread not published"
+          }, 2s10s ${Number.isFinite(hero.spread2s10sPct) ? formatSpreadBp(hero.spread2s10sPct) : "not published"}. Logarithmic maturity, yield in percent per annum.`}
         >
           <defs>
             <filter id={filterId} x="-50%" y="-50%" width="200%" height="200%">
@@ -110,8 +127,8 @@ export function RibbonPlot({
               .map((vertex) => (
                 <line
                   key={vertex.maturityMonths}
-                  x1={maturityToPlotX(vertex.maturityMonths, box)}
-                  x2={maturityToPlotX(vertex.maturityMonths, box)}
+                  x1={xOf(vertex.maturityMonths)}
+                  x2={xOf(vertex.maturityMonths)}
                   y1={box.padTop}
                   y2={box.height - box.padBottom}
                   stroke="#f4f0e6"
@@ -137,7 +154,7 @@ export function RibbonPlot({
               return (
                 <text
                   key={months}
-                  x={maturityToPlotX(months, box)}
+                  x={xOf(months)}
                   y={box.height - 8}
                   textAnchor="middle"
                   fill={marked ? "#d9d3c8" : "#8f8a80"}
@@ -157,9 +174,9 @@ export function RibbonPlot({
                     return (
                       <line
                         key={spanIndex}
-                        x1={maturityToPlotX(span.maturity0, box)}
+                        x1={xOf(span.maturity0)}
                         y1={yieldToPlotY(span.yield0, box)}
-                        x2={maturityToPlotX(span.maturity1, box)}
+                        x2={xOf(span.maturity1)}
                         y2={yieldToPlotY(span.yield1, box)}
                         stroke={inverted ? INVERSION_CORE : yieldRibbonColor(span.midYield)}
                         strokeWidth={1.35}
@@ -171,48 +188,55 @@ export function RibbonPlot({
               </g>
             ))}
 
-            <line
-              x1={maturityToPlotX(3, box)}
-              x2={maturityToPlotX(120, box)}
-              y1={yieldToPlotY(hero.tenYearPct, box)}
-              y2={yieldToPlotY(hero.tenYearPct, box)}
-              stroke="#f4f0e6"
-              strokeOpacity={0.55}
-              strokeDasharray="3 4"
-              strokeWidth={1}
-            />
-            <text
-              x={maturityToPlotX(120, box) + 6}
-              y={yieldToPlotY(hero.tenYearPct, box) - 6}
-              fill="#d9d3c8"
-              stroke="#090B10"
-              strokeWidth={3}
-              paintOrder="stroke"
-              fontSize={10}
-              fontFamily={FONT}
-            >
-              10Y
-            </text>
+            {Number.isFinite(hero.tenYearPct) ? (
+              <g>
+                <line
+                  x1={xOf(maturityMin)}
+                  x2={xOf(120)}
+                  y1={yieldToPlotY(hero.tenYearPct, box)}
+                  y2={yieldToPlotY(hero.tenYearPct, box)}
+                  stroke="#f4f0e6"
+                  strokeOpacity={0.55}
+                  strokeDasharray="3 4"
+                  strokeWidth={1}
+                />
+                <text
+                  x={xOf(120) + 6}
+                  y={yieldToPlotY(hero.tenYearPct, box) - 6}
+                  fill="#d9d3c8"
+                  stroke="#090B10"
+                  strokeWidth={3}
+                  paintOrder="stroke"
+                  fontSize={10}
+                  fontFamily={FONT}
+                >
+                  10Y
+                </text>
+              </g>
+            ) : null}
 
-            <path
-              d={heroPath}
-              fill="none"
-              stroke="#f4f0e6"
-              strokeWidth={box.compact ? 4.4 : 5.6}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              opacity={0.92}
-              filter={`url(#${filterId})`}
-            />
+            {heroPaths.map((path, pathIndex) => (
+              <path
+                key={pathIndex}
+                d={path}
+                fill="none"
+                stroke="#f4f0e6"
+                strokeWidth={box.compact ? 4.4 : 5.6}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+                opacity={0.92}
+                filter={`url(#${filterId})`}
+              />
+            ))}
             {spansForVertices(hero.vertices, hero.twoYearPct, hero.tenYearPct).map(
               (span, spanIndex) => {
                 if (span.inversion <= 0) return null;
                 return (
                   <line
                     key={`shadow-${spanIndex}`}
-                    x1={maturityToPlotX(span.maturity0, box)}
+                    x1={xOf(span.maturity0)}
                     y1={yieldToPlotY(span.yield0, box)}
-                    x2={maturityToPlotX(span.maturity1, box)}
+                    x2={xOf(span.maturity1)}
                     y2={yieldToPlotY(span.yield1, box)}
                     stroke={INVERSION_SHADOW}
                     strokeOpacity={0.55}
@@ -228,9 +252,9 @@ export function RibbonPlot({
                 return (
                   <line
                     key={`hero-${spanIndex}`}
-                    x1={maturityToPlotX(span.maturity0, box)}
+                    x1={xOf(span.maturity0)}
                     y1={yieldToPlotY(span.yield0, box)}
-                    x2={maturityToPlotX(span.maturity1, box)}
+                    x2={xOf(span.maturity1)}
                     y2={yieldToPlotY(span.yield1, box)}
                     stroke={inverted ? INVERSION_CORE : yieldRibbonColor(span.midYield)}
                     strokeWidth={inverted ? 3.1 : 2.6}
@@ -246,7 +270,7 @@ export function RibbonPlot({
                 .map((vertex) => (
                   <circle
                     key={`${curve.date}-${vertex.maturityMonths}`}
-                    cx={maturityToPlotX(vertex.maturityMonths, box)}
+                    cx={xOf(vertex.maturityMonths)}
                     cy={yieldToPlotY(vertex.yieldPct, box)}
                     r={1.6}
                     fill={vertex.inversion > 0 ? INVERSION_CORE : "#f4f0e6"}
@@ -262,7 +286,7 @@ export function RibbonPlot({
                 return (
                   <circle
                     key={vertex.maturityMonths}
-                    cx={maturityToPlotX(vertex.maturityMonths, box)}
+                    cx={xOf(vertex.maturityMonths)}
                     cy={yieldToPlotY(vertex.yieldPct, box)}
                     r={marked ? 3.6 : 2.6}
                     fill={vertex.inversion > 0 ? INVERSION_CORE : "#f4f0e6"}
@@ -273,8 +297,8 @@ export function RibbonPlot({
             {inspection ? (
               <g>
                 <line
-                  x1={maturityToPlotX(inspection.maturityMonths, box)}
-                  x2={maturityToPlotX(inspection.maturityMonths, box)}
+                  x1={xOf(inspection.maturityMonths)}
+                  x2={xOf(inspection.maturityMonths)}
                   y1={box.padTop}
                   y2={box.height - box.padBottom}
                   stroke="#f4f0e6"
@@ -289,7 +313,7 @@ export function RibbonPlot({
                   strokeOpacity={0.28}
                 />
                 <circle
-                  cx={maturityToPlotX(inspection.maturityMonths, box)}
+                  cx={xOf(inspection.maturityMonths)}
                   cy={yieldToPlotY(inspection.yieldPct, box)}
                   r={8}
                   fill="none"
@@ -310,14 +334,14 @@ export function RibbonPlot({
                   <circle
                     key={`${curve.date}-${vertex.maturityMonths}`}
                     className="ribbon-knot"
-                    cx={maturityToPlotX(vertex.maturityMonths, box)}
+                    cx={xOf(vertex.maturityMonths)}
                     cy={yieldToPlotY(vertex.yieldPct, box)}
                     r={curve.hero ? 14 : 9}
                     fill="transparent"
                     tabIndex={curve.hero ? 0 : -1}
                     role="button"
                     data-hero-maturity={curve.hero ? vertex.maturityMonths : undefined}
-                    aria-label={`${formatLongDate(reading.date)}, ${formatTenor(reading.maturityMonths)}, ${formatYield(reading.yieldPct)} per annum, 2s10s ${formatSpreadBp(reading.spread2s10sPct)}, ${reading.sourceType === "observed" ? "model anchor" : "interpolated"}`}
+                    aria-label={`${formatLongDate(reading.date)}, ${formatTenor(reading.maturityMonths)}, ${formatYield(reading.yieldPct)} per annum, 2s10s ${Number.isFinite(reading.spread2s10sPct) ? formatSpreadBp(reading.spread2s10sPct) : "not published"}, ${synthetic ? (reading.sourceType === "observed" ? "model anchor" : "interpolated") : "official print"}`}
                     onPointerEnter={() => onHover(reading)}
                     onPointerLeave={() => onHover(null)}
                     onFocus={() => onHover(reading)}

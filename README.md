@@ -2,7 +2,7 @@
 
 Macro Dash is an independent project in three parts: a macroeconomic research instrument, a piece of statistical and computational art, and an experiment in autonomous software engineering.
 
-The flagship is an explorer of the US Treasury yield curve — observation date, maturity, and yield — with room for more indicators later. The first prototype, **Yield Landscape**, draws that curve as a terrain. **Temporal Current** (`?prototype=ribbon`) draws the same scenario as a luminous trail through the regimes. **Hypsometric Plan** (`?prototype=heatmap`) draws it as a topographic heatmap with iso-yield contours. Yield Landscape stays the default (`?prototype=landscape`, or no parameter). Every screen badges the scenario. It is not official market data.
+The flagship is an explorer of the US Treasury yield curve — observation date, maturity, and yield — with room for more indicators later. The first prototype, **Yield Landscape**, draws that curve as a terrain. **Temporal Current** (`?prototype=ribbon`) draws the same series as a luminous trail. **Hypsometric Plan** (`?prototype=heatmap`) draws it as a topographic heatmap with iso-yield contours. Yield Landscape stays the default (`?prototype=landscape`, or no parameter). The default series is the official daily par yield snapshot. `?data=synthetic` keeps the labeled illustrative scenario.
 
 ## Quickstart
 
@@ -44,9 +44,9 @@ The client is a static TypeScript app: React, Vite, Tailwind, and Three.js throu
 | `src/prototypes/temporal-ribbon/`     | Temporal Current trail                                                                         |
 | `src/prototypes/topographic-heatmap/` | Hypsometric plan: grid, contours, crosshair, comparison                                        |
 
-The synthetic series lives in `src/data/syntheticYieldCurve.ts`. Anchor months are authored shapes for familiar monetary regimes. Other months are cosine interpolation and are flagged `interpolated`. Both kinds are model facts. The badge reads **SYNTHETIC / ILLUSTRATIVE DATA**.
+The synthetic series lives in `src/data/syntheticYieldCurve.ts`. Anchor months are authored shapes for familiar monetary regimes. Other months are cosine interpolation and are flagged `interpolated`. Both kinds are model facts. With `?data=synthetic` the badge reads **SYNTHETIC / ILLUSTRATIVE DATA**.
 
-Official daily par yields are a separate file, `public/data/treasury-par-yields-daily.json`. `pnpm fetch:treasury` rebuilds it from the Treasury yearly CSVs. Missing tenors stay null. The prototypes do not display that file yet.
+Official daily par yields are `public/data/treasury-par-yields-daily.json`. `pnpm fetch:treasury` rebuilds it from the Treasury yearly CSVs. Missing tenors stay null. The three prototypes read that file by default. A blank cell was not published. The terrain mesh uses the last business day of each month and says so; the curve and the readings stay on the selected business day.
 
 ## Deploy
 

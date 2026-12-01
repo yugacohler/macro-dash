@@ -277,9 +277,21 @@ function paintField(
       const y10 = yields[t1 * maturityCount + m0] ?? 0;
       const y01 = yields[t0 * maturityCount + m1] ?? 0;
       const y11 = yields[t1 * maturityCount + m1] ?? 0;
+      const offset = (py * pixelWidth + px) * 4;
+      if (
+        !Number.isFinite(y00) ||
+        !Number.isFinite(y10) ||
+        !Number.isFinite(y01) ||
+        !Number.isFinite(y11)
+      ) {
+        data[offset] = 7;
+        data[offset + 1] = 8;
+        data[offset + 2] = 13;
+        data[offset + 3] = 255;
+        continue;
+      }
       const yieldPct = (y00 + (y10 - y00) * tf) * (1 - mf) + (y01 + (y11 - y01) * tf) * mf;
       const stop = lutStop(yieldPct, 512);
-      const offset = (py * pixelWidth + px) * 4;
       data[offset] = LUT[stop * 3] ?? 0;
       data[offset + 1] = LUT[stop * 3 + 1] ?? 0;
       data[offset + 2] = LUT[stop * 3 + 2] ?? 0;

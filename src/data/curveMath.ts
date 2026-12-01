@@ -43,3 +43,22 @@ export function isInverted2s10s(snapshot: YieldCurveSnapshot): boolean {
 export function spreadToBasisPoints(spreadPct: number): number {
   return Math.round(spreadPct * 100);
 }
+
+/**
+ * 10-year minus 2-year, or null when either tenor was not published.
+ * A missing print is not treated as zero.
+ */
+export function read2s10s(snapshot: YieldCurveSnapshot): number | null {
+  const twoYear = observationAt(snapshot, TWO_YEAR_MONTHS);
+  const tenYear = observationAt(snapshot, TEN_YEAR_MONTHS);
+  if (!twoYear || !tenYear) return null;
+  return tenYear.yieldPct - twoYear.yieldPct;
+}
+
+/** 10-year minus 3-month, or null when either tenor was not published. */
+export function read3m10y(snapshot: YieldCurveSnapshot): number | null {
+  const bill = observationAt(snapshot, THREE_MONTH_MONTHS);
+  const tenYear = observationAt(snapshot, TEN_YEAR_MONTHS);
+  if (!bill || !tenYear) return null;
+  return tenYear.yieldPct - bill.yieldPct;
+}
