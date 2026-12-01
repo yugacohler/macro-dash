@@ -67,3 +67,39 @@ input:focus-visible {
   background: #f4f0e6;
   box-shadow: 0 0 12px rgba(255, 77, 141, 0.85);
 }
+
+.plan-scrubber {
+  appearance: none;
+  height: 16px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.plan-scrubber::-webkit-slider-runnable-track {
+  height: 1px;
+  background: rgba(231, 226, 216, 0.35);
+}
+
+.plan-scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  margin-top: -4px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f0e6;
+}
+
+.plan-scrubber::-moz-range-track {
+  height: 1px;
+  background: rgba(231, 226, 216, 0.35);
+  border: 0;
+}
+
+.plan-scrubber::-moz-range-thumb {
+  width: 9px;
+  height: 9px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f0e6;
+}

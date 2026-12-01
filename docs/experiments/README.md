@@ -22,8 +22,9 @@ Rates such as first-pass acceptance over time are computed from the `first_pass_
 
 ## Log
 
-| date | change | model | harness | cost_usd | completion_time | human_intervention | first_pass_acceptance | defects | visual_quality | independent_review |
-| ---- | ------ | ----- | ------- | -------- | --------------- | ------------------ | --------------------- | ------- | -------------- | ------------------ |
+| date       | change                                          | model    | harness | cost_usd   | completion_time | human_intervention | first_pass_acceptance | defects    | visual_quality                                                                                                                  | independent_review |
+| ---------- | ----------------------------------------------- | -------- | ------- | ---------- | --------------- | ------------------ | --------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| 2026-12-01 | Hypsometric Plan topographic heatmap, issue #11 | Grok 4.7 | Cursor  | unrecorded | unrecorded      | none               | pending               | none known | Dark-observatory plan: yield as a fixed 0–16% ramp, 100 bp contours, inversion hatch and 2s10s strip kept off the yield channel | not yet run        |
 
 ## Example row (not a measurement)
 
