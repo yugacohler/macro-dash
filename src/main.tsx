@@ -9,15 +9,13 @@ import "@fontsource/outfit/latin-300.css";
 import "@fontsource/outfit/latin-400.css";
 import "@fontsource/outfit/latin-500.css";
 import { App } from "./App";
-import { parsePrototype } from "./prototypes/selectPrototype";
-import { TemporalRibbon } from "./prototypes/temporal-ribbon/TemporalRibbon";
 import "./index.css";
 
 const root = document.getElementById("root");
 if (!root) throw new Error("Root element #root is missing");
 
-const prototype = parsePrototype(window.location.search);
-
 createRoot(root).render(
-  <StrictMode>{prototype === "ribbon" ? <TemporalRibbon /> : <App />}</StrictMode>,
+  <StrictMode>
+    <App />
+  </StrictMode>,
 );

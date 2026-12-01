@@ -6,7 +6,6 @@ import {
   regimeById,
 } from "../../data/syntheticYieldCurve";
 import { formatLongDate, formatSpreadBp, formatTenor, formatYield } from "../../lib/format";
-import { PrototypeSwitcher } from "../PrototypeSwitcher";
 import { sampleRibbonTrail, type RibbonInspection } from "./geometry";
 import {
   DEFAULT_SPEED,
@@ -151,19 +150,13 @@ export function TemporalRibbon() {
       data-prototype="ribbon"
       data-date={snapshot.date}
       data-inverted={inverted ? "true" : "false"}
-      className="flex h-dvh flex-col overflow-hidden bg-[#090B10] text-[#f4f0e6]"
+      className="flex h-full min-h-0 flex-col overflow-hidden bg-[#090B10] text-[#f4f0e6]"
       style={{
         backgroundImage: "radial-gradient(ellipse 90% 70% at 50% 42%, #0B0F17 0%, #090B10 72%)",
       }}
     >
       <header className="shrink-0 border-b border-white/10 px-4 py-2.5 md:px-6 md:py-4">
-        <div className="flex items-center justify-between gap-3">
-          <p className="font-mono text-[10px] tracking-[0.28em] text-[#a39e93] md:tracking-[0.32em]">
-            MACRO DASH
-          </p>
-          <PrototypeSwitcher current="ribbon" />
-        </div>
-        <div className="mt-2 flex flex-col gap-2 md:mt-3 md:flex-row md:items-end md:justify-between md:gap-6">
+        <div className="flex flex-col gap-2 md:flex-row md:items-end md:justify-between md:gap-6">
           <div className="min-w-0">
             <h1 className="font-serif text-[1.55rem] leading-none text-[#f4f0e6] md:text-5xl">
               Temporal Current

@@ -2,7 +2,7 @@
 
 Macro Dash is an independent project in three parts: a macroeconomic research instrument, a piece of statistical and computational art, and an experiment in autonomous software engineering.
 
-The flagship is an explorer of the US Treasury yield curve — observation date, maturity, and yield — with room for more indicators later. The first prototype, **Yield Landscape**, draws that curve as a terrain. **Temporal Current** (`?prototype=ribbon`) draws the same scenario as a luminous trail through the regimes. Yield Landscape stays the default (`?prototype=landscape`, or no parameter). Both run on a deterministic synthetic scenario. Every screen badges that scenario. It is not official market data.
+The flagship is an explorer of the US Treasury yield curve — observation date, maturity, and yield — with room for more indicators later. The first prototype, **Yield Landscape**, draws that curve as a terrain. **Temporal Current** (`?prototype=ribbon`) draws the same scenario as a luminous trail through the regimes. **Hypsometric Plan** (`?prototype=heatmap`) draws it as a topographic heatmap with iso-yield contours. Yield Landscape stays the default (`?prototype=landscape`, or no parameter). Every screen badges the scenario. It is not official market data.
 
 ## Quickstart
 
@@ -14,7 +14,7 @@ pnpm dev
 pnpm ci
 ```
 
-`pnpm dev` serves the app at `http://localhost:5173`. `pnpm ci` is the gate: format check, lint, typecheck, unit tests, and a production build. GitHub Actions runs the same command.
+`pnpm dev` serves the app at `http://localhost:5173`. Yield Landscape is the default. `?prototype=landscape` selects it explicitly, `?prototype=ribbon` opens Temporal Current, and `?prototype=heatmap` opens Hypsometric Plan. `pnpm ci` is the gate: format check, lint, typecheck, unit tests, and a production build. GitHub Actions runs the same command.
 
 ## Where to read next
 
@@ -32,13 +32,14 @@ pnpm ci
 
 The client is a static TypeScript app: React, Vite, Tailwind, and Three.js through React Three Fiber. There is no database and no model API in the production runtime.
 
-| Path                              | Role                                                             |
-| --------------------------------- | ---------------------------------------------------------------- |
-| `src/data/`                       | Dataset types, the synthetic scenario, spread math, terrain mesh |
-| `src/scene/`                      | Landscape, shader, camera presets                                |
-| `src/components/`                 | Caption, cross-section, transport                                |
-| `src/prototypes/temporal-ribbon/` | Temporal Current trail                                           |
-| `src/prototypes/`                 | Prototype switcher and `?prototype=` selection                   |
+| Path                                  | Role                                                             |
+| ------------------------------------- | ---------------------------------------------------------------- |
+| `src/data/`                           | Dataset types, the synthetic scenario, spread math, terrain mesh |
+| `src/scene/`                          | Landscape, shader, camera presets                                |
+| `src/components/`                     | Caption, cross-section, transport                                |
+| `src/prototypes/`                     | Shared switcher: `landscape`, `ribbon`, or `heatmap`             |
+| `src/prototypes/temporal-ribbon/`     | Temporal Current trail                                           |
+| `src/prototypes/topographic-heatmap/` | Hypsometric plan: grid, contours, crosshair, comparison          |
 
 The synthetic series lives in `src/data/syntheticYieldCurve.ts`. Anchor months are authored shapes for familiar monetary regimes. Other months are cosine interpolation and are flagged `interpolated`. Both kinds are model facts. The badge reads **SYNTHETIC / ILLUSTRATIVE DATA**.
 
