@@ -5,6 +5,7 @@ Macro Dash is a static client. The prototype has no server, no database, and no 
 ```text
 src/data/types.ts                 records, units, provenance, source flags
 src/data/syntheticYieldCurve.ts   authored anchors and monthly interpolation
+src/data/treasuryParYield.ts      official daily par yields, nulls kept
 src/data/curveMath.ts             2s10s, 3m10y, inversion
 src/data/surface.ts               pure mesh: positions, colors, filament weights
 src/scene/                        React Three Fiber landscape, shader, cameras
@@ -30,7 +31,7 @@ The client has three views over one `YieldCurveDataset`. The top bar selects the
 
 `YieldCurveDataset` carries `provenance`, `units`, and `isSynthetic`. Each observation carries `date`, `maturityMonths`, `yieldPct`, and `sourceType` (`observed` or `interpolated`).
 
-The shipped dataset is `synthetic-us-treasury-regimes-v1`. A future official series can use the same interfaces with `isSynthetic: false` and a real provenance string. That series is not a prerequisite for the visualization.
+The prototypes still ship `synthetic-us-treasury-regimes-v1`. Official daily par yields live beside that series. They share `YieldDatasetIdentity` (`provenance`, `units`, `isSynthetic: false`, the tenor grid) and add an explicit `null` where Treasury did not print a tenor. The static file is `public/data/treasury-par-yields-daily.json`, written by `pnpm fetch:treasury`. See [the yield-curve note](../data/treasury-yield-curve.md). The prototypes do not read it yet. Swapping them onto the official series is a later change, and it must not zero-fill a null or treat a fitted surface between tenors as an official print.
 
 ## Build and hosting
 
@@ -38,7 +39,7 @@ Vite builds a static `dist/`. GitHub Actions runs `pnpm ci` on pull requests and
 
 ## What is deliberately absent
 
-- Live Treasury ingestion
+- A runtime fetch of Treasury (the official series is a committed snapshot, not a live request)
 - A database or API
 - User accounts
 - Any runtime call to an LLM provider
