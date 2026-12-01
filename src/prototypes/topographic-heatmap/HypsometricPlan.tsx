@@ -5,12 +5,19 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from "react";
+import { DatasetStatus } from "../../components/DatasetStatus";
+import { ProvenanceBadge } from "../../components/ProvenanceBadge";
+import type { DatasetMode } from "../../data/datasetMode";
+import { OFFICIAL_PRESETS, indexCovering, initialOfficialIndex } from "../../data/officialCurve";
+import { indexOfDate } from "../../data/syntheticYieldCurve";
+import type { YieldCurveDataset } from "../../data/types";
+import { useYieldDataset } from "../../data/useYieldDataset";
 import {
-  SYNTHETIC_DATA_BADGE,
-  buildSyntheticYieldCurve,
-  indexOfDate,
-} from "../../data/syntheticYieldCurve";
-import { formatLongDate, formatSpreadBp, formatTenor, formatYield } from "../../lib/format";
+  formatLongDate,
+  formatSpreadOrBlank,
+  formatTenor,
+  formatYieldOrBlank,
+} from "../../lib/format";
 import { YIELD_COLOR_DOMAIN, hypsometricGradientCss, hypsometricLut, lutStop } from "./colors";
 import { ComparisonDelta, CurveFigure, curvesFor } from "./CurveFigures";
 import {
@@ -41,18 +48,37 @@ interface Focus {
   maturityMonths: number;
 }
 
-const MATURITY_LABELS = [3, 12, 24, 60, 120, 360] as const;
+const SYNTHETIC_MATURITY_LABELS = [3, 12, 24, 60, 120, 360] as const;
+const OFFICIAL_MATURITY_LABELS = [1, 3, 12, 24, 60, 120, 360] as const;
 const GUTTER = "pl-11";
 
 export function HypsometricPlan() {
-  const dataset = useMemo(() => buildSyntheticYieldCurve(), []);
+  const series = useYieldDataset();
+  if (!series.dataset) {
+    return <DatasetStatus message={series.error ?? "Loading Treasury par yields"} />;
+  }
+  return <PlanReady dataset={series.dataset} onSelectMode={series.selectMode} />;
+}
+
+function PlanReady({
+  dataset,
+  onSelectMode,
+}: {
+  dataset: YieldCurveDataset;
+  onSelectMode: (mode: DatasetMode) => void;
+}) {
+  const synthetic = dataset.isSynthetic;
   const field = useMemo(() => buildPlanField(dataset), [dataset]);
   const contours = useMemo(
     () => marchContours(field.yields, field.timeCount, field.maturityCount, contourLevels()),
     [field],
   );
   const length = dataset.snapshots.length;
-  const opening = indexOfDate(dataset, "2023-07-01");
+  const opening = synthetic
+    ? indexOfDate(dataset, "2023-07-01")
+    : initialOfficialIndex(dataset, window.location.search);
+  const maturityLabels = synthetic ? SYNTHETIC_MATURITY_LABELS : OFFICIAL_MATURITY_LABELS;
+  const presets = synthetic ? HYPSOMETRIC_PRESETS : OFFICIAL_PRESETS;
   const [timeWindow, setTimeWindow] = useState<TimeWindow>(() => fullTimeWindow(length));
   const [pinned, setPinned] = useState<Focus>({ dateIndex: opening, maturityMonths: 24 });
   const [hover, setHover] = useState<Focus | null>(null);
@@ -79,17 +105,25 @@ export function HypsometricPlan() {
   const curves = curvesFor(dataset, focus.dateIndex, compareIndex);
   const ticks = timeAxisTicks(field.dates, timeWindow);
   const pinnedDate = dataset.snapshots[pinned.dateIndex]?.date;
-  const activePreset = HYPSOMETRIC_PRESETS.find((preset) => preset.date === pinnedDate)?.id ?? null;
+  const activePreset = presets.find((preset) => preset.date === pinnedDate)?.id ?? null;
 
   const hit = (xFraction: number, yFraction: number): Focus | null => {
     if (!Number.isFinite(xFraction) || !Number.isFinite(yFraction)) return null;
     return hitFromPlotFractions(field, timeWindow, xFraction, yFraction, dataset.maturityMonths);
   };
 
-  const applyPreset = (id: HypsometricPresetId) => {
-    const preset = presetById(id);
+  const applyPreset = (id: string) => {
+    if (synthetic) {
+      const preset = presetById(id as HypsometricPresetId);
+      setHover(null);
+      setTimeWindow(windowForRegime(dataset, preset.regimeId));
+      setPinned({ dateIndex: indexOfDate(dataset, preset.date), maturityMonths: 24 });
+      return;
+    }
+    const preset = OFFICIAL_PRESETS.find((item) => item.id === id);
+    if (!preset) return;
     setHover(null);
-    setTimeWindow(windowForRegime(dataset, preset.regimeId));
+    setTimeWindow(indexCovering(dataset, preset.start, preset.end));
     setPinned({ dateIndex: indexOfDate(dataset, preset.date), maturityMonths: 24 });
   };
 
@@ -121,19 +155,13 @@ export function HypsometricPlan() {
               Observation date by logarithmic maturity. Color is yield only, fixed at{" "}
               {YIELD_COLOR_DOMAIN.min}–{YIELD_COLOR_DOMAIN.max}% per annum. Contours every 100 bp,
               labeled every 200 bp.
+              {synthetic
+                ? ""
+                : " Blank cells were not published. Color between adjacent published tenors is a log-linear picture, not an official print."}
             </p>
           </div>
           <div className="max-w-sm">
-            <p
-              data-testid="synthetic-badge"
-              className="inline-block border border-[#e6b15a]/90 px-2 py-1 font-mono text-[10px] tracking-[0.18em] text-[#e6b15a]"
-            >
-              {SYNTHETIC_DATA_BADGE}
-            </p>
-            <p className="mt-1.5 text-[11px] leading-relaxed text-[#8f8a80]">
-              Deterministic scenario, not a Treasury observation. A model anchor is an authored
-              month, not a market print.
-            </p>
+            <ProvenanceBadge dataset={dataset} onSelectMode={onSelectMode} />
           </div>
         </div>
 
@@ -174,10 +202,12 @@ export function HypsometricPlan() {
           </p>
           <p className="mt-1 font-mono text-[11px] text-[#f4f0e6] tabular">
             <span className="text-[#8f8a80]">{formatTenor(sample.maturityMonths)} </span>
-            {formatYield(sample.yieldPct)}
+            {formatYieldOrBlank(Number.isFinite(sample.yieldPct) ? sample.yieldPct : null)}
             <span className="text-[#8f8a80]"> · 2s10s </span>
             <span className={sample.inverted ? "text-[#ff4d8d]" : "text-[#f4f0e6]"}>
-              {formatSpreadBp(sample.spread2s10sPct)}
+              {formatSpreadOrBlank(
+                Number.isFinite(sample.spread2s10sPct) ? sample.spread2s10sPct : null,
+              )}
             </span>
             <span
               className={
@@ -187,7 +217,11 @@ export function HypsometricPlan() {
               }
             >
               {" "}
-              {sample.inverted ? "INVERTED" : "UPWARD"}
+              {Number.isFinite(sample.spread2s10sPct)
+                ? sample.inverted
+                  ? "INVERTED"
+                  : "UPWARD"
+                : "NOT PUBLISHED"}
             </span>
             <span className="text-[#a39e93]"> · {provenanceLabel(sample.provenance)}</span>
           </p>
@@ -195,8 +229,15 @@ export function HypsometricPlan() {
 
         <div className="mt-2 flex h-[210px] w-full min-w-0 shrink-0 lg:h-auto lg:min-h-0 lg:flex-1">
           <div className="relative w-11 shrink-0">
-            {MATURITY_LABELS.map((months) => {
-              const top = (1 - maturityToFraction(months, 3, 360)) * 100;
+            {maturityLabels.map((months) => {
+              const top =
+                (1 -
+                  maturityToFraction(
+                    months,
+                    field.maturityMonths[0] ?? 3,
+                    field.maturityMonths[field.maturityCount - 1] ?? 360,
+                  )) *
+                100;
               return (
                 <span
                   key={months}
@@ -325,7 +366,7 @@ export function HypsometricPlan() {
             min={timeWindow.start}
             max={timeWindow.end}
             value={Math.min(timeWindow.end, Math.max(timeWindow.start, pinned.dateIndex))}
-            aria-label="Observation month"
+            aria-label={synthetic ? "Observation month" : "Observation day"}
             aria-valuetext={formatLongDate(
               dataset.snapshots[pinned.dateIndex]?.date ?? sample.date,
             )}
@@ -335,7 +376,7 @@ export function HypsometricPlan() {
               setPinned((current) => ({ ...current, dateIndex: Number(event.target.value) }));
             }}
           />
-          <div className="mt-2 flex gap-1.5 overflow-x-auto pb-1">
+          <div className="mt-2 flex flex-wrap gap-1.5 pb-1">
             <button
               type="button"
               data-testid="full-record"
@@ -344,7 +385,7 @@ export function HypsometricPlan() {
             >
               Full record
             </button>
-            {HYPSOMETRIC_PRESETS.map((preset) => (
+            {presets.map((preset) => (
               <button
                 key={preset.id}
                 type="button"
@@ -396,9 +437,10 @@ function SpreadStrip({
   activeIndex: number;
   compareIndex: number | null;
 }) {
-  const spreads: number[] = [];
+  const spreads: (number | null)[] = [];
   for (let index = window.start; index <= window.end; index += 1) {
-    spreads.push(field.spreads[index] ?? 0);
+    const value = field.spreads[index];
+    spreads.push(value !== undefined && Number.isFinite(value) ? value : null);
   }
   const geometry = spreadGeometry(spreads);
   const xOf = (index: number) => indexToFraction(index, window) * 1000;
@@ -455,25 +497,34 @@ function SpreadStrip({
   );
 }
 
-function spreadGeometry(spreads: readonly number[]): {
+function spreadGeometry(spreads: readonly (number | null)[]): {
   series: string;
   negative: string;
   zero: number;
 } {
   const width = 1000;
   const height = 36;
-  const min = Math.min(0, ...spreads);
-  const max = Math.max(0, ...spreads);
+  const finite = spreads.filter(
+    (value): value is number => value !== null && Number.isFinite(value),
+  );
+  const min = Math.min(0, ...(finite.length > 0 ? finite : [0]));
+  const max = Math.max(0, ...(finite.length > 0 ? finite : [0]));
   const span = max - min || 1;
   const yOf = (value: number) => 3 + (1 - (value - min) / span) * (height - 6);
   const xOf = (index: number) =>
     spreads.length <= 1 ? width / 2 : (index / (spreads.length - 1)) * width;
   let series = "";
   let negative = "";
+  let seriesOpen = false;
   let negativeOpen = false;
   spreads.forEach((spread, index) => {
-    const command = `${index === 0 ? "M" : "L"}${xOf(index).toFixed(1)} ${yOf(spread).toFixed(1)}`;
-    series += command;
+    if (spread === null || !Number.isFinite(spread)) {
+      seriesOpen = false;
+      negativeOpen = false;
+      return;
+    }
+    series += `${seriesOpen ? "L" : "M"}${xOf(index).toFixed(1)} ${yOf(spread).toFixed(1)}`;
+    seriesOpen = true;
     if (spread < 0) {
       negative += `${negativeOpen ? "L" : "M"}${xOf(index).toFixed(1)} ${yOf(spread).toFixed(1)}`;
       negativeOpen = true;
@@ -621,15 +672,25 @@ function paintOverview(
       const t0 = Math.max(0, Math.min(timeCount - 1, Math.floor(t)));
       const t1 = Math.min(timeCount - 1, t0 + 1);
       const tf = t - Math.floor(t);
-      const yieldPct =
-        ((yields[t0 * maturityCount + m0] ?? 0) * (1 - tf) +
-          (yields[t1 * maturityCount + m0] ?? 0) * tf) *
-          (1 - mf) +
-        ((yields[t0 * maturityCount + m1] ?? 0) * (1 - tf) +
-          (yields[t1 * maturityCount + m1] ?? 0) * tf) *
-          mf;
-      const stop = lutStop(yieldPct, 512);
+      const y00 = yields[t0 * maturityCount + m0] ?? 0;
+      const y10 = yields[t1 * maturityCount + m0] ?? 0;
+      const y01 = yields[t0 * maturityCount + m1] ?? 0;
+      const y11 = yields[t1 * maturityCount + m1] ?? 0;
       const offset = (py * pixelWidth + px) * 4;
+      if (
+        !Number.isFinite(y00) ||
+        !Number.isFinite(y10) ||
+        !Number.isFinite(y01) ||
+        !Number.isFinite(y11)
+      ) {
+        data[offset] = 7;
+        data[offset + 1] = 8;
+        data[offset + 2] = 13;
+        data[offset + 3] = 255;
+        continue;
+      }
+      const yieldPct = (y00 * (1 - tf) + y10 * tf) * (1 - mf) + (y01 * (1 - tf) + y11 * tf) * mf;
+      const stop = lutStop(yieldPct, 512);
       data[offset] = LUT_OVERVIEW[stop * 3] ?? 0;
       data[offset + 1] = LUT_OVERVIEW[stop * 3 + 1] ?? 0;
       data[offset + 2] = LUT_OVERVIEW[stop * 3 + 2] ?? 0;

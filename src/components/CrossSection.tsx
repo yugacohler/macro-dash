@@ -1,4 +1,5 @@
-import { isInverted2s10s, requireYield } from "../data/curveMath";
+import { adjacentPublishedPairs } from "../data/curveGaps";
+import { observationAt, read2s10s } from "../data/curveMath";
 import type { YieldCurveSnapshot } from "../data/types";
 import { formatLongDate, formatTenor } from "../lib/format";
 
@@ -7,8 +8,9 @@ const HEIGHT = 168;
 const PAD = { left: 30, right: 8, top: 12, bottom: 22 };
 const Y_MAX = 18;
 
-function xOf(maturityMonths: number): number {
-  const t = (Math.log(maturityMonths) - Math.log(3)) / (Math.log(360) - Math.log(3));
+function xOf(maturityMonths: number, minMonths: number, maxMonths: number): number {
+  const t =
+    (Math.log(maturityMonths) - Math.log(minMonths)) / (Math.log(maxMonths) - Math.log(minMonths));
   return PAD.left + t * (WIDTH - PAD.left - PAD.right);
 }
 
@@ -17,17 +19,31 @@ function yOf(yieldPct: number): number {
   return PAD.top + (1 - t) * (HEIGHT - PAD.top - PAD.bottom);
 }
 
-export function CrossSection({ snapshot }: { snapshot: YieldCurveSnapshot }) {
-  const tenYear = requireYield(snapshot, 120);
-  const inverted = isInverted2s10s(snapshot);
+export function CrossSection({
+  snapshot,
+  maturityMonths,
+  synthetic,
+}: {
+  snapshot: YieldCurveSnapshot;
+  maturityMonths: readonly number[];
+  synthetic: boolean;
+}) {
+  const minMonths = maturityMonths[0] ?? 3;
+  const maxMonths = maturityMonths[maturityMonths.length - 1] ?? 360;
+  const tenYear = observationAt(snapshot, 120)?.yieldPct;
+  const spread = read2s10s(snapshot);
+  const inverted = spread !== null && spread < 0;
   const grid = [0, 5, 10, 15];
+  const pairs = adjacentPublishedPairs(maturityMonths, snapshot);
+  const axisLabels =
+    minMonths === 3 && maxMonths === 360 ? [3, 24, 120, 360] : [minMonths, 24, 120, maxMonths];
 
   return (
     <figure className="min-w-0">
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="img"
-        aria-label={`Illustrative yield curve on ${formatLongDate(snapshot.date)}`}
+        aria-label={`${synthetic ? "Illustrative yield curve" : "Treasury par yield curve"} on ${formatLongDate(snapshot.date)}`}
         className="h-28 w-full md:h-40"
       >
         {grid.map((level) => (
@@ -52,29 +68,29 @@ export function CrossSection({ snapshot }: { snapshot: YieldCurveSnapshot }) {
             </text>
           </g>
         ))}
-        <line
-          x1={xOf(3)}
-          x2={xOf(120)}
-          y1={yOf(tenYear)}
-          y2={yOf(tenYear)}
-          stroke="#ff4d8d"
-          strokeOpacity={inverted ? 0.85 : 0.28}
-          strokeDasharray="3 3"
-        />
-        {snapshot.observations.slice(0, -1).map((observation, index) => {
-          const next = snapshot.observations[index + 1];
-          if (!next) return null;
+        {tenYear !== undefined ? (
+          <line
+            x1={xOf(minMonths, minMonths, maxMonths)}
+            x2={xOf(120, minMonths, maxMonths)}
+            y1={yOf(tenYear)}
+            y2={yOf(tenYear)}
+            stroke="#ff4d8d"
+            strokeOpacity={inverted ? 0.85 : 0.28}
+            strokeDasharray="3 3"
+          />
+        ) : null}
+        {pairs.map(([observation, next]) => {
           const midYield = (observation.yieldPct + next.yieldPct) / 2;
           const midMaturity = Math.exp(
             (Math.log(observation.maturityMonths) + Math.log(next.maturityMonths)) / 2,
           );
-          const hot = inverted && midMaturity <= 120 && midYield > tenYear;
+          const hot = inverted && tenYear !== undefined && midMaturity <= 120 && midYield > tenYear;
           return (
             <line
               key={observation.maturityMonths}
-              x1={xOf(observation.maturityMonths)}
+              x1={xOf(observation.maturityMonths, minMonths, maxMonths)}
               y1={yOf(observation.yieldPct)}
-              x2={xOf(next.maturityMonths)}
+              x2={xOf(next.maturityMonths, minMonths, maxMonths)}
               y2={yOf(next.yieldPct)}
               stroke={hot ? "#ff4d8d" : "#e7e2d8"}
               strokeWidth={hot ? 2.2 : 1.6}
@@ -86,17 +102,17 @@ export function CrossSection({ snapshot }: { snapshot: YieldCurveSnapshot }) {
           return (
             <circle
               key={observation.maturityMonths}
-              cx={xOf(observation.maturityMonths)}
+              cx={xOf(observation.maturityMonths, minMonths, maxMonths)}
               cy={yOf(observation.yieldPct)}
               r={marked ? 2.6 : 1.7}
               fill={marked && inverted && observation.maturityMonths === 24 ? "#ff4d8d" : "#f4f0e6"}
             />
           );
         })}
-        {[3, 24, 120, 360].map((months) => (
+        {axisLabels.map((months) => (
           <text
             key={months}
-            x={xOf(months)}
+            x={xOf(months, minMonths, maxMonths)}
             y={HEIGHT - 6}
             textAnchor="middle"
             fill="#8f8a80"

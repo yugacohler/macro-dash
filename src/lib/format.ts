@@ -44,3 +44,13 @@ export function formatSpreadBp(spreadPct: number): string {
 export function formatYield(yieldPct: number): string {
   return `${yieldPct.toFixed(2)}%`;
 }
+
+export function formatSpreadOrBlank(spreadPct: number | null): string {
+  if (spreadPct === null || !Number.isFinite(spreadPct)) return "Not published";
+  return formatSpreadBp(spreadPct);
+}
+
+export function formatYieldOrBlank(yieldPct: number | null): string {
+  if (yieldPct === null || !Number.isFinite(yieldPct)) return "Not published";
+  return formatYield(yieldPct);
+}

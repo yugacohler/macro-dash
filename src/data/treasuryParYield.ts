@@ -10,8 +10,8 @@ import type { YieldCurveSnapshot, YieldDatasetIdentity } from "./types.ts";
  *
  * The synthetic prototypes keep using `YieldCurveDataset` snapshots, where every
  * `yieldPct` is a number. This type extends the same identity (provenance, units,
- * tenor grid) and adds an explicit null for a missing print. Wiring it into the
- * landscape is a later change.
+ * tenor grid) and adds an explicit null for a missing print. The view adapter
+ * omits those nulls instead of zero-filling them.
  */
 
 export const TREASURY_DATASET_ID = "us-treasury-par-yields-daily-v1";

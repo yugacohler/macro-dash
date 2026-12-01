@@ -1,5 +1,8 @@
+import { sampleYield } from "../../data/curveGaps";
 import {
   isInverted2s10s,
+  observationAt,
+  read2s10s,
   requireYield,
   spread2s10sPct,
   TEN_YEAR_MONTHS,
@@ -47,6 +50,11 @@ export interface RibbonVertex {
   /** Standard tenors can be inspected. Samples between them are display only. */
   inspectable: boolean;
   sourceType: YieldSourceType | null;
+  /**
+   * False when this sample sits on an unpublished tenor and must not be drawn
+   * or connected. Omitted means the sample is part of the curve.
+   */
+  drawn?: boolean;
 }
 
 export interface RibbonCurve {
@@ -111,9 +119,14 @@ export function plotBoxFor(width: number, height: number): PlotBox {
   };
 }
 
-export function maturityToPlotX(maturityMonths: number, box: PlotBox): number {
+export function maturityToPlotX(
+  maturityMonths: number,
+  box: PlotBox,
+  minMonths = RIBBON_MATURITY_MIN,
+  maxMonths = RIBBON_MATURITY_MAX,
+): number {
   const span = Math.max(0, box.width - box.padLeft - box.padRight);
-  return box.padLeft + logMaturityT(maturityMonths) * span;
+  return box.padLeft + logMaturityT(maturityMonths, minMonths, maxMonths) * span;
 }
 
 /** Screen Y. Zero yield sits on the baseline. {@link RIBBON_Y_MAX} sits at the top. */
@@ -138,6 +151,22 @@ export function trailOpacity(ageMonths: number, trailMonths: number): number {
   return 0.2 + 0.55 * eased;
 }
 
+/** Split a curve wherever a tenor was not published, so the stroke does not bridge the gap. */
+export function vertexRuns(vertices: readonly RibbonVertex[]): RibbonVertex[][] {
+  const runs: RibbonVertex[][] = [];
+  let current: RibbonVertex[] = [];
+  for (const vertex of vertices) {
+    if (vertex.drawn === false) {
+      if (current.length > 0) runs.push(current);
+      current = [];
+      continue;
+    }
+    current.push(vertex);
+  }
+  if (current.length > 0) runs.push(current);
+  return runs;
+}
+
 export function polylinePath(points: readonly { x: number; y: number }[]): string {
   if (points.length === 0) return "";
   return points
@@ -157,11 +186,60 @@ function buildCurve(
   const snapshot = dataset.snapshots[index];
   if (!snapshot) throw new Error(`No snapshot at index ${index}`);
   const knots = dataset.maturityMonths;
-  const knotYields = knots.map((months) => requireYield(snapshot, months));
   const sampled = resampleLogMaturities(knots, MATURITY_INTERVALS);
+  const ageMonths = heroIndex - index;
+
+  if (!dataset.isSynthetic) {
+    const twoYear = observationAt(snapshot, TWO_YEAR_MONTHS);
+    const tenYear = observationAt(snapshot, TEN_YEAR_MONTHS);
+    const twoYearPct = twoYear?.yieldPct ?? Number.NaN;
+    const tenYearPct = tenYear?.yieldPct ?? Number.NaN;
+    const spread = read2s10s(snapshot);
+    const vertices: RibbonVertex[] = sampled.map((maturityMonths) => {
+      const yieldPct = sampleYield(knots, snapshot, maturityMonths);
+      const observation = snapshot.observations.find(
+        (item) => Math.abs(item.maturityMonths - maturityMonths) < 1e-6,
+      );
+      if (yieldPct === null) {
+        return {
+          maturityMonths,
+          yieldPct: 0,
+          inversion: 0,
+          inspectable: false,
+          sourceType: null,
+          drawn: false,
+        };
+      }
+      return {
+        maturityMonths,
+        yieldPct,
+        inversion:
+          twoYear && tenYear
+            ? segmentInversion(yieldPct, maturityMonths, twoYear.yieldPct, tenYear.yieldPct)
+            : 0,
+        inspectable: observation !== undefined,
+        sourceType: observation ? observation.sourceType : null,
+        drawn: true,
+      };
+    });
+    return {
+      date: snapshot.date,
+      index,
+      regimeId: snapshot.regimeId,
+      ageMonths,
+      hero: ageMonths === 0,
+      opacity: trailOpacity(ageMonths, trailMonths),
+      spread2s10sPct: spread ?? Number.NaN,
+      inverted: spread !== null && spread < 0,
+      twoYearPct,
+      tenYearPct,
+      vertices,
+    };
+  }
+
+  const knotYields = knots.map((months) => requireYield(snapshot, months));
   const twoYearPct = requireYield(snapshot, TWO_YEAR_MONTHS);
   const tenYearPct = requireYield(snapshot, TEN_YEAR_MONTHS);
-  const ageMonths = heroIndex - index;
 
   const vertices: RibbonVertex[] = sampled.map((maturityMonths) => {
     const observation = snapshot.observations.find(
@@ -200,6 +278,66 @@ function buildCurve(
  * is included, clamped at the start of the dataset. An empty dataset returns
  * an empty trail.
  */
+function shiftMonths(iso: string, delta: number): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+  if (!match) return iso;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const utc = new Date(Date.UTC(year, month - 1 + delta, day));
+  const nextYear = utc.getUTCFullYear();
+  const nextMonth = String(utc.getUTCMonth() + 1).padStart(2, "0");
+  const nextDay = String(utc.getUTCDate()).padStart(2, "0");
+  return `${nextYear}-${nextMonth}-${nextDay}`;
+}
+
+function monthsBetween(earlier: string, later: string): number {
+  const left = /^(\d{4})-(\d{2})-(\d{2})$/.exec(earlier);
+  const right = /^(\d{4})-(\d{2})-(\d{2})$/.exec(later);
+  if (!left || !right) return 0;
+  const years = Number(right[1]) - Number(left[1]);
+  const months = Number(right[2]) - Number(left[2]);
+  const days = (Number(right[3]) - Number(left[3])) / 31;
+  return years * 12 + months + days;
+}
+
+/**
+ * Daily series: the hero is the selected business day. Ghosts are earlier
+ * business days, about one per month across the trail. Yields are not blended.
+ */
+function sampleDailyTrail(
+  dataset: YieldCurveDataset,
+  heroIndex: number,
+  trailMonths: number,
+): RibbonCurve[] {
+  const hero = dataset.snapshots[heroIndex];
+  if (!hero) return [];
+  const months = Math.max(0, Math.floor(Number.isFinite(trailMonths) ? trailMonths : 0));
+  if (months === 0) {
+    const curve = buildCurve(dataset, heroIndex, heroIndex, 0);
+    return [{ ...curve, ageMonths: 0, opacity: 1, hero: true }];
+  }
+  const startDate = shiftMonths(hero.date, -months);
+  let start = 0;
+  while (start < heroIndex && (dataset.snapshots[start]?.date ?? "") < startDate) start += 1;
+  const span = heroIndex - start;
+  const stride = Math.max(1, Math.round(span / months));
+  const indexes: number[] = [];
+  for (let cursor = start; cursor < heroIndex; cursor += stride) indexes.push(cursor);
+  indexes.push(heroIndex);
+  return indexes.map((cursor) => {
+    const curve = buildCurve(dataset, cursor, heroIndex, months);
+    const date = dataset.snapshots[cursor]?.date ?? hero.date;
+    const age = cursor === heroIndex ? 0 : Math.max(0, monthsBetween(date, hero.date));
+    return {
+      ...curve,
+      ageMonths: age,
+      opacity: trailOpacity(age, months),
+      hero: cursor === heroIndex,
+    };
+  });
+}
+
 export function sampleRibbonTrail(
   dataset: YieldCurveDataset,
   index: number,
@@ -209,6 +347,7 @@ export function sampleRibbonTrail(
   if (length === 0) return [];
   const heroIndex = clampPlotIndex(index, length);
   const months = Math.max(0, Math.floor(Number.isFinite(trailMonths) ? trailMonths : 0));
+  if (!dataset.isSynthetic) return sampleDailyTrail(dataset, heroIndex, months);
   const start = Math.max(0, heroIndex - months);
   const curves: RibbonCurve[] = [];
   for (let cursor = start; cursor <= heroIndex; cursor += 1) {
@@ -233,6 +372,7 @@ export function spansForVertices(
     const left = vertices[index];
     const right = vertices[index + 1];
     if (!left || !right) continue;
+    if (left.drawn === false || right.drawn === false) continue;
     const midMaturity = Math.exp(
       (Math.log(left.maturityMonths) + Math.log(right.maturityMonths)) / 2,
     );

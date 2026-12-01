@@ -1,6 +1,6 @@
 import type { YieldCurveDataset } from "../data/types";
 import { indexOfDate } from "../data/syntheticYieldCurve";
-import { requireYield } from "../data/curveMath";
+import { observationAt, requireYield } from "../data/curveMath";
 import { timeToX, yieldToY } from "../data/surface";
 
 export const CAMERA_PRESETS = [
@@ -63,4 +63,18 @@ export function cameraPose(
       return exhaustive;
     }
   }
+}
+
+/** Frame one business day on a terrain that may not include the synthetic Volcker ridge. */
+export function focusPose(dataset: YieldCurveDataset, date: string): CameraPose {
+  const count = dataset.snapshots.length;
+  const dateIndex = indexOfDate(dataset, date);
+  const x = timeToX(dateIndex, count);
+  const snapshot = dataset.snapshots[dateIndex];
+  const tenYear = snapshot ? observationAt(snapshot, 120)?.yieldPct : undefined;
+  const height = yieldToY(tenYear ?? 4);
+  return {
+    position: [x + 5.1, Math.max(height + 1.4, 3.2), 5.8],
+    target: [x, height * 0.85, -0.4],
+  };
 }

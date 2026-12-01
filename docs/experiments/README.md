@@ -27,6 +27,7 @@ Rates such as first-pass acceptance over time are computed from the `first_pass_
 | 2026-12-01 | Hypsometric Plan topographic heatmap, issue #11                    | Grok 4.7 | Cursor  | unrecorded | unrecorded      | none               | pending               | none known | Dark-observatory plan: yield as a fixed 0–16% ramp, 100 bp contours, inversion hatch and 2s10s strip kept off the yield channel | not yet run        |
 | 2026-12-01 | Temporal Current ribbon prototype for #10                          | Grok 4.7 | Cursor  | unrecorded | unrecorded      | none               | unrecorded            | none known | Luminous trail on the obsidian field, distinct from the terrain. Inversion stays on the 2s10s filament.                         | not yet run        |
 | 2026-12-01 | Treasury par-yield import and research notes for #6, #14, #15, #24 | Grok 4.7 | Cursor  | unrecorded | unrecorded      | none               | pending               | none known | No visual change. Official prints stay out of the synthetic prototypes.                                                         | not yet run        |
+| 2026-12-01 | Default the three prototypes to official Treasury par yields, #19  | Grok 4.7 | Cursor  | unrecorded | unrecorded      | none               | pending               | none known | Official badge on the real series. Synthetic badge remains behind `?data=synthetic`. Unpublished tenors stay blank.             | not yet run        |
 
 ## Example row (not a measurement)
 

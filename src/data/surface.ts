@@ -1,4 +1,5 @@
-import { TEN_YEAR_MONTHS, TWO_YEAR_MONTHS, requireYield } from "./curveMath";
+import { TEN_YEAR_MONTHS, TWO_YEAR_MONTHS, observationAt, requireYield } from "./curveMath";
+import { sampleYield } from "./curveGaps";
 import type { YieldCurveDataset } from "./types";
 
 /**
@@ -48,6 +49,8 @@ export interface SurfaceMesh {
   yields: Float32Array;
   /** 0–1 filament weight. See {@link segmentInversion}. */
   inversion: Float32Array;
+  /** 1 when the vertex is a real sample. 0 is a gap and is not indexed. */
+  present: Uint8Array;
   indices: Uint32Array;
 }
 
@@ -224,43 +227,43 @@ export function buildSurfaceMesh(grid: SurfaceGrid): SurfaceMesh {
   const colors = new Float32Array(count * 3);
   const yields = new Float32Array(count);
   const inversion = new Float32Array(count);
+  const present = new Uint8Array(count);
 
   for (let timeIndex = 0; timeIndex < timeCount; timeIndex += 1) {
     const x = timeToX(timeIndex, timeCount);
     for (let maturityIndex = 0; maturityIndex < maturityCount; maturityIndex += 1) {
       const vertex = timeIndex * maturityCount + maturityIndex;
-      const yieldPct = grid.yieldPct[vertex] ?? 0;
-      const weight = grid.inversion[vertex] ?? 0;
+      const raw = grid.yieldPct[vertex] ?? 0;
+      const finite = Number.isFinite(raw);
+      const yieldPct = finite ? raw : 0;
+      const weight = finite ? (grid.inversion[vertex] ?? 0) : 0;
       const months = grid.maturityMonths[maturityIndex] ?? minMonths;
       const [red, green, blue] = yieldToColor(yieldPct);
-      positions[vertex * 3] = x;
-      positions[vertex * 3 + 1] = yieldToY(yieldPct);
-      positions[vertex * 3 + 2] = maturityToZ(months, minMonths, maxMonths);
+      positions[vertex * 3] = finite ? x : 0;
+      positions[vertex * 3 + 1] = finite ? yieldToY(yieldPct) : 0;
+      positions[vertex * 3 + 2] = finite ? maturityToZ(months, minMonths, maxMonths) : 0;
       colors[vertex * 3] = red;
       colors[vertex * 3 + 1] = green;
       colors[vertex * 3 + 2] = blue;
-      yields[vertex] = yieldPct;
+      yields[vertex] = finite ? yieldPct : Number.NaN;
       inversion[vertex] = weight;
+      present[vertex] = finite ? 1 : 0;
     }
   }
 
   const quadsX = Math.max(0, timeCount - 1);
   const quadsZ = Math.max(0, maturityCount - 1);
-  const indices = new Uint32Array(quadsX * quadsZ * 6);
-  let cursor = 0;
+  const indices: number[] = [];
   for (let timeIndex = 0; timeIndex < quadsX; timeIndex += 1) {
     for (let maturityIndex = 0; maturityIndex < quadsZ; maturityIndex += 1) {
       const i00 = timeIndex * maturityCount + maturityIndex;
       const i01 = i00 + 1;
       const i10 = i00 + maturityCount;
       const i11 = i10 + 1;
-      indices[cursor] = i00;
-      indices[cursor + 1] = i01;
-      indices[cursor + 2] = i10;
-      indices[cursor + 3] = i10;
-      indices[cursor + 4] = i01;
-      indices[cursor + 5] = i11;
-      cursor += 6;
+      if (present[i00] !== 1 || present[i01] !== 1 || present[i10] !== 1 || present[i11] !== 1) {
+        continue;
+      }
+      indices.push(i00, i01, i10, i10, i01, i11);
     }
   }
 
@@ -273,7 +276,8 @@ export function buildSurfaceMesh(grid: SurfaceGrid): SurfaceMesh {
     colors,
     yields,
     inversion,
-    indices,
+    present,
+    indices: new Uint32Array(indices),
   };
 }
 
@@ -289,16 +293,38 @@ export function surfaceFromDataset(dataset: YieldCurveDataset): SurfaceMesh {
   for (let timeIndex = 0; timeIndex < timeCount; timeIndex += 1) {
     const snapshot = dataset.snapshots[timeIndex];
     if (!snapshot) continue;
-    const twoYear = requireYield(snapshot, TWO_YEAR_MONTHS);
-    const tenYear = requireYield(snapshot, TEN_YEAR_MONTHS);
-    const knotYields = knots.map((months) => requireYield(snapshot, months));
+    if (dataset.isSynthetic) {
+      const twoYear = requireYield(snapshot, TWO_YEAR_MONTHS);
+      const tenYear = requireYield(snapshot, TEN_YEAR_MONTHS);
+      const knotYields = knots.map((months) => requireYield(snapshot, months));
+      for (let maturityIndex = 0; maturityIndex < maturityCount; maturityIndex += 1) {
+        const months = maturityMonths[maturityIndex];
+        if (months === undefined) continue;
+        const yieldValue = yieldAlongLogMaturity(months, knots, knotYields);
+        const vertex = timeIndex * maturityCount + maturityIndex;
+        yieldPct[vertex] = yieldValue;
+        inversion[vertex] = segmentInversion(yieldValue, months, twoYear, tenYear);
+      }
+      continue;
+    }
+
+    const twoYear = observationAt(snapshot, TWO_YEAR_MONTHS);
+    const tenYear = observationAt(snapshot, TEN_YEAR_MONTHS);
     for (let maturityIndex = 0; maturityIndex < maturityCount; maturityIndex += 1) {
       const months = maturityMonths[maturityIndex];
       if (months === undefined) continue;
-      const yieldValue = yieldAlongLogMaturity(months, knots, knotYields);
+      const yieldValue = sampleYield(knots, snapshot, months);
       const vertex = timeIndex * maturityCount + maturityIndex;
+      if (yieldValue === null) {
+        yieldPct[vertex] = Number.NaN;
+        inversion[vertex] = 0;
+        continue;
+      }
       yieldPct[vertex] = yieldValue;
-      inversion[vertex] = segmentInversion(yieldValue, months, twoYear, tenYear);
+      inversion[vertex] =
+        twoYear && tenYear
+          ? segmentInversion(yieldValue, months, twoYear.yieldPct, tenYear.yieldPct)
+          : 0;
     }
   }
 

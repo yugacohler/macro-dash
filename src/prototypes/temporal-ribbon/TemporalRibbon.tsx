@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { isInverted2s10s, spread2s10sPct, spread3m10yPct } from "../../data/curveMath";
+import { DatasetStatus } from "../../components/DatasetStatus";
+import { ProvenanceBadge } from "../../components/ProvenanceBadge";
+import { observationAt, read2s10s, read3m10y } from "../../data/curveMath";
+import type { DatasetMode } from "../../data/datasetMode";
+import { OFFICIAL_PRESETS, initialOfficialIndex } from "../../data/officialCurve";
+import { useYieldDataset } from "../../data/useYieldDataset";
+import { regimeById } from "../../data/syntheticYieldCurve";
+import type { YieldCurveDataset } from "../../data/types";
 import {
-  SYNTHETIC_DATA_BADGE,
-  buildSyntheticYieldCurve,
-  regimeById,
-} from "../../data/syntheticYieldCurve";
-import { formatLongDate, formatSpreadBp, formatTenor, formatYield } from "../../lib/format";
+  formatLongDate,
+  formatSpreadOrBlank,
+  formatTenor,
+  formatYieldOrBlank,
+} from "../../lib/format";
 import { sampleRibbonTrail, type RibbonInspection } from "./geometry";
 import {
   DEFAULT_SPEED,
@@ -24,18 +31,46 @@ import {
 } from "./playback";
 import { RibbonPlot } from "./RibbonPlot";
 
-function provenanceWord(sourceType: RibbonInspection["sourceType"]): string {
+function provenanceWord(synthetic: boolean, sourceType: RibbonInspection["sourceType"]): string {
+  if (!synthetic)
+    return sourceType === "observed" ? "official print" : "interpolated between published tenors";
   return sourceType === "observed" ? "model anchor" : "interpolated";
 }
 
-function inspectionLine(inspection: RibbonInspection): string {
-  const slope = inspection.inverted ? "inverted" : "upward";
-  return `${formatLongDate(inspection.date)} · ${formatTenor(inspection.maturityMonths)} · ${formatYield(inspection.yieldPct)} per annum · 2s10s ${formatSpreadBp(inspection.spread2s10sPct)} · ${slope} · ${provenanceWord(inspection.sourceType)}`;
+function inspectionLine(inspection: RibbonInspection, synthetic: boolean): string {
+  const slope = Number.isFinite(inspection.spread2s10sPct)
+    ? inspection.inverted
+      ? "inverted"
+      : "upward"
+    : "not published";
+  return `${formatLongDate(inspection.date)} · ${formatTenor(inspection.maturityMonths)} · ${formatYieldOrBlank(inspection.yieldPct)} per annum · 2s10s ${formatSpreadOrBlank(inspection.spread2s10sPct)} · ${slope} · ${provenanceWord(synthetic, inspection.sourceType)}`;
+}
+
+function monthStamp(iso: string): string {
+  return formatLongDate(iso).replace(/^\d+\s/, "");
 }
 
 export function TemporalRibbon() {
-  const dataset = useMemo(() => buildSyntheticYieldCurve(), []);
-  const [index, setIndex] = useState(() => initialRibbonIndex(dataset, window.location.search));
+  const series = useYieldDataset();
+  if (!series.dataset) {
+    return <DatasetStatus message={series.error ?? "Loading Treasury par yields"} />;
+  }
+  return <RibbonReady dataset={series.dataset} onSelectMode={series.selectMode} />;
+}
+
+function RibbonReady({
+  dataset,
+  onSelectMode,
+}: {
+  dataset: YieldCurveDataset;
+  onSelectMode: (mode: DatasetMode) => void;
+}) {
+  const synthetic = dataset.isSynthetic;
+  const [index, setIndex] = useState(() =>
+    synthetic
+      ? initialRibbonIndex(dataset, window.location.search)
+      : initialOfficialIndex(dataset, window.location.search),
+  );
   const [playing, setPlaying] = useState(false);
   const [trailMonths, setTrailMonths] = useState<TrailMonths>(DEFAULT_TRAIL_MONTHS);
   const [speed, setSpeed] = useState<PlaybackSpeed>(DEFAULT_SPEED);
@@ -118,12 +153,26 @@ export function TemporalRibbon() {
   if (!snapshot) return null;
 
   const regime = regimeById(dataset, snapshot.regimeId);
-  const spread = spread2s10sPct(snapshot);
-  const inverted = isInverted2s10s(snapshot);
+  const spread = read2s10s(snapshot);
+  const billSpread = read3m10y(snapshot);
+  const inverted = spread !== null && spread < 0;
   const anchor = snapshot.observations[0]?.sourceType === "observed";
+  const chapters = synthetic
+    ? RIBBON_CHAPTERS
+    : OFFICIAL_PRESETS.map((preset) => ({
+        id: preset.id,
+        label: preset.label,
+        date: preset.date,
+        regimeId: preset.id,
+      }));
   const last = dataset.snapshots.length - 1;
   const oldest = curves[0];
-  const activeChapter = chapterForRegime(snapshot.regimeId);
+  const activeChapter = synthetic
+    ? chapterForRegime(snapshot.regimeId)
+    : chapters.find((chapter) => {
+        const preset = OFFICIAL_PRESETS.find((item) => item.id === chapter.id);
+        return preset ? snapshot.date >= preset.start && snapshot.date <= preset.end : false;
+      });
 
   const play = () => {
     if (playing) {
@@ -164,9 +213,11 @@ export function TemporalRibbon() {
             <p className="mt-2 hidden max-w-md text-sm leading-snug text-[#b7b1a6] md:block">
               The yield curve as a luminous trail. Time moves. Maturity and yield hold still.
             </p>
-            <p className="mt-2 inline-block border border-[#e6b15a]/90 px-2 py-1 font-mono text-[10px] tracking-[0.18em] text-[#e6b15a] md:mt-3">
-              {SYNTHETIC_DATA_BADGE}
-            </p>
+            <ProvenanceBadge
+              dataset={dataset}
+              onSelectMode={onSelectMode}
+              className="mt-2 md:mt-3"
+            />
             <p className="mt-2 hidden max-w-md text-[12px] leading-snug text-[#a39e93] md:block">
               {regime.summary}
             </p>
@@ -180,7 +231,14 @@ export function TemporalRibbon() {
                 {regime.label}
                 <span className="hidden md:inline">
                   {" "}
-                  · {anchor ? "MODEL ANCHOR" : "INTERPOLATED MONTH"}
+                  ·{" "}
+                  {synthetic
+                    ? anchor
+                      ? "MODEL ANCHOR"
+                      : "INTERPOLATED MONTH"
+                    : snapshot.observations.length === 0
+                      ? "NOT PUBLISHED"
+                      : "OFFICIAL PRINT"}
                 </span>
               </p>
             </div>
@@ -195,10 +253,10 @@ export function TemporalRibbon() {
               <p className="mt-1 font-mono text-[12px] tabular leading-relaxed">
                 <span className="text-[#8f8a80]">2s10s </span>
                 <span className={inverted ? "text-[#FF5C8A]" : "text-[#f4f0e6]"}>
-                  {formatSpreadBp(spread)}
+                  {formatSpreadOrBlank(spread)}
                 </span>
                 <span className="text-[#8f8a80]"> · 3m10y </span>
-                <span>{formatSpreadBp(spread3m10yPct(snapshot))}</span>
+                <span>{formatSpreadOrBlank(billSpread)}</span>
               </p>
             </div>
           </div>
@@ -210,6 +268,7 @@ export function TemporalRibbon() {
           <RibbonPlot
             curves={curves}
             inspection={inspection}
+            synthetic={synthetic}
             onHover={setHover}
             onSelect={(next) => {
               const scrubbed = scrubTo(next.index, dataset.snapshots.length);
@@ -222,11 +281,15 @@ export function TemporalRibbon() {
         </div>
         <p className="shrink-0 px-2 pb-1 font-mono text-[9px] tracking-wide text-[#7d786e] md:px-3">
           <span className="md:hidden">
-            Log maturity, 3M–30Y. Yield in percent per annum, 0–18. Dashed line is the 10-year.
+            Log maturity, {synthetic ? "3M" : "1M"}–30Y. Yield in percent per annum, 0–18. Dashed
+            line is the 10-year. Blank breaks were not published.
           </span>
           <span className="hidden md:inline">
-            Log maturity, 3M–30Y. Yield in percent per annum, 0–18, linear. Dashed line is this
-            month's 10-year.
+            Log maturity, {synthetic ? "3M" : "1M"}–30Y. Yield in percent per annum, 0–18, linear.
+            Dashed line is this {synthetic ? "month" : "day"}'s 10-year.
+            {synthetic
+              ? ""
+              : " Fainter curves are earlier business days, about one per month. Breaks were not published."}
             {oldest
               ? ` ${curves.length - 1} months on screen, ${formatLongDate(oldest.date)} – ${formatLongDate(snapshot.date)}.`
               : ""}
@@ -240,7 +303,15 @@ export function TemporalRibbon() {
             <button
               type="button"
               aria-pressed={playing}
-              aria-label={playing ? "Pause the month sequence" : "Play the month sequence"}
+              aria-label={
+                playing
+                  ? synthetic
+                    ? "Pause the month sequence"
+                    : "Pause the business-day sequence"
+                  : synthetic
+                    ? "Play the month sequence"
+                    : "Play the business-day sequence"
+              }
               onClick={play}
               className="grid h-9 w-9 shrink-0 place-items-center border border-white/20 text-[#f4f0e6] hover:border-white/50"
             >
@@ -301,8 +372,8 @@ export function TemporalRibbon() {
         </div>
 
         <div className="mt-1.5 flex items-center justify-between font-mono text-[9px] tracking-[0.12em] text-[#7d786e]">
-          <span>Jan 1980</span>
-          <span>Nov 2026</span>
+          <span>{monthStamp(dataset.snapshots[0]?.date ?? snapshot.date)}</span>
+          <span>{monthStamp(dataset.snapshots[last]?.date ?? snapshot.date)}</span>
         </div>
         <input
           className="ribbon-scrubber w-full"
@@ -310,7 +381,7 @@ export function TemporalRibbon() {
           min={0}
           max={last}
           value={index}
-          aria-label="Observation month"
+          aria-label={synthetic ? "Observation month" : "Observation day"}
           aria-valuetext={formatLongDate(snapshot.date)}
           onChange={(event) => onScrub(Number(event.target.value))}
         />
@@ -320,17 +391,27 @@ export function TemporalRibbon() {
           aria-label="Regime marks"
           className="mt-2 flex gap-2 overflow-x-auto pb-1"
         >
-          {RIBBON_CHAPTERS.map((chapter) => {
+          {chapters.map((chapter) => {
             const pressed = activeChapter?.id === chapter.id;
-            const scenario = regimeById(dataset, chapter.regimeId);
+            const scenario = synthetic ? regimeById(dataset, chapter.regimeId) : null;
             return (
               <button
                 key={chapter.id}
                 type="button"
                 aria-pressed={pressed}
-                title={`${chapter.label} jumps to ${formatLongDate(chapter.date)}. Scenario regime: ${scenario.label}.`}
+                title={
+                  scenario
+                    ? `${chapter.label} jumps to ${formatLongDate(chapter.date)}. Scenario regime: ${scenario.label}.`
+                    : `${chapter.label} jumps to ${formatLongDate(chapter.date)}.`
+                }
                 onClick={() => {
-                  const next = applyChapter(dataset, chapter.id);
+                  const next = synthetic
+                    ? applyChapter(dataset, chapter.id)
+                    : {
+                        index: dataset.snapshots.findIndex((item) => item.date === chapter.date),
+                        playing: false as const,
+                      };
+                  if (next.index < 0) return;
                   setHover(null);
                   setPinned(null);
                   setIndex(next.index);
@@ -348,31 +429,38 @@ export function TemporalRibbon() {
           })}
         </div>
         <p className="hidden font-mono text-[9px] tracking-wide text-[#7d786e] md:block">
-          Marks jump to a month. The regime beside the date is this scenario's label.
+          {synthetic
+            ? "Marks jump to a month. The regime beside the date is this scenario's label."
+            : "Marks jump to a business day. The label beside the date is the Treasury spline method in force."}
         </p>
 
         <p
           className="mt-2 min-h-8 font-mono text-[11px] leading-snug text-[#f4f0e6]"
           aria-live="polite"
-          data-inspection={inspection ? inspectionLine(inspection) : ""}
+          data-inspection={inspection ? inspectionLine(inspection, synthetic) : ""}
         >
           {inspection
-            ? inspectionLine(inspection)
-            : "Point at a tenor on the active curve or its trail."}
+            ? inspectionLine(inspection, synthetic)
+            : synthetic
+              ? "Point at a tenor on the active curve or its trail."
+              : "Point at a published tenor. A blank tenor was not published."}
         </p>
 
         <ul className="mt-1 flex gap-x-3 gap-y-1 overflow-x-auto font-mono text-[11px] tabular text-[#d9d3c8]">
-          {snapshot.observations.map((observation) => {
-            const keyTenor =
-              observation.maturityMonths === 24 || observation.maturityMonths === 120;
-            const hot = inverted && observation.maturityMonths === 24;
+          {(synthetic
+            ? snapshot.observations.map((observation) => observation.maturityMonths)
+            : dataset.maturityMonths
+          ).map((maturityMonths) => {
+            const observation = observationAt(snapshot, maturityMonths);
+            const keyTenor = maturityMonths === 24 || maturityMonths === 120;
+            const hot = inverted && maturityMonths === 24 && observation !== undefined;
             return (
               <li
-                key={observation.maturityMonths}
+                key={maturityMonths}
                 className={`shrink-0 ${hot ? "text-[#FF5C8A]" : keyTenor ? "text-[#f4f0e6]" : ""}`}
               >
-                <span className="text-[#7d786e]">{formatTenor(observation.maturityMonths)} </span>
-                {formatYield(observation.yieldPct)}
+                <span className="text-[#7d786e]">{formatTenor(maturityMonths)} </span>
+                {formatYieldOrBlank(observation?.yieldPct ?? null)}
               </li>
             );
           })}
@@ -395,16 +483,22 @@ export function TemporalRibbon() {
         <p className="mt-1 text-[10px] leading-snug text-[#7d786e] md:hidden">
           Height and color are yield, in percent per annum. Magenta-coral is only the part at or
           inside the 10-year above the 10-year while the 2-year is higher. The bright thread is this
-          month. Fainter lines are earlier months. Observed means a model anchor, not a market
-          print.
+          {synthetic ? "month" : "day"}. Fainter lines are earlier{" "}
+          {synthetic ? "months" : "business days"}.{" "}
+          {synthetic
+            ? "Observed means a model anchor, not a market print."
+            : "An official print is the Treasury cell. A break was not published."}
         </p>
         <p className="mt-1 hidden max-w-4xl text-[10px] leading-relaxed text-[#7d786e] md:block">
           Height and color encode yield, linear in percent per annum. Magenta-coral replaces color
           only on tenors at or inside the 10-year that sit above the 10-year while the 2-year is
           higher. Longer maturities keep the yield color. Where lines overlap, the brightest month
-          shows, so a still curve does not become a band. Stroke weight marks the selected month,
-          not a range. Observed means an authored anchor of this model, not a market print. 2s10s is
-          the 10-year minus the 2-year.
+          shows, so a still curve does not become a band. Stroke weight marks the selected{" "}
+          {synthetic ? "month" : "business day"}, not a range.{" "}
+          {synthetic
+            ? "Observed means an authored anchor of this model, not a market print."
+            : "Ivory knots are official prints. A break is a tenor Treasury did not publish. The faint trail samples about one business day per month and does not blend yields."}{" "}
+          2s10s is the 10-year minus the 2-year.
         </p>
       </footer>
     </div>
