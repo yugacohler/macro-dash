@@ -26,6 +26,10 @@ The prototype's direction is **Luminous Observatory**: a dark instrument, warm p
 
 This is the founding direction of the prototype, commissioned with the charter. Replacing the flagship identity later is an escalation (see AGENTS.md), not a casual restyle. Small craft adjustments that keep this direction — spacing, a camera, a contour width — are ordinary engineering.
 
+## Inspiration and how the three prototypes are compared
+
+The research brief is [inspiration.md](inspiration.md). It records the Luminous Observatory direction and a ten-point framework for comparing Yield Landscape, Temporal Current, and Hypsometric Plan: a shareable still, tactile interaction, mathematical honesty, scale, inversion, color-vision survival, restraint, camera and time, a narrow viewport, and originality. That framework is how a later review compares the three. It does not replace the founding direction above.
+
 ## Craft
 
 - Typography does the work that boxes would do in a dashboard. Avoid KPI tiles, decorative gradients, and chartjunk.

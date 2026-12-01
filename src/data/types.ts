@@ -6,8 +6,9 @@
  * - `interpolated` — a deterministic fill between anchors
  *
  * On the synthetic dataset both values are model facts, not market prints.
- * A later official series can reuse this shape with `isSynthetic: false`
- * and its own provenance string.
+ * An official series reuses {@link YieldDatasetIdentity} with `isSynthetic: false`.
+ * Unpublished official tenors are null on that series. They are not stored here,
+ * because `yieldPct` on this interface is a printed number.
  */
 
 export type YieldSourceType = "observed" | "interpolated";
@@ -27,7 +28,11 @@ export interface YieldObservation {
 
 export interface YieldCurveSnapshot {
   date: string;
-  /** Illustrative regime id. Not an NBER or Federal Reserve date. */
+  /**
+   * Regime id for this curve.
+   * On the synthetic series it is an illustrative regime, not an NBER date.
+   * On an official Treasury snapshot it is the spline method in force that day.
+   */
   regimeId: string;
   observations: readonly YieldObservation[];
 }
@@ -42,7 +47,13 @@ export interface YieldRegime {
   summary: string;
 }
 
-export interface YieldCurveDataset {
+/**
+ * Shared identity of a yield dataset.
+ * The synthetic scenario and the official Treasury series both carry these fields.
+ * `maturityMonths` is the tenor grid. It does not by itself say that every tenor
+ * was published on every date.
+ */
+export interface YieldDatasetIdentity {
   id: string;
   name: string;
   /** Human-readable origin of the numbers. Required reading before citing them. */
@@ -50,6 +61,9 @@ export interface YieldCurveDataset {
   units: YieldUnits;
   isSynthetic: boolean;
   maturityMonths: readonly number[];
+}
+
+export interface YieldCurveDataset extends YieldDatasetIdentity {
   regimes: readonly YieldRegime[];
   snapshots: readonly YieldCurveSnapshot[];
 }

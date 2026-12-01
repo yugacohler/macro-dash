@@ -20,7 +20,10 @@ pnpm ci
 
 - [Vision](docs/product/vision.md)
 - [Design principles](docs/design/principles.md)
+- [Visual inspiration](docs/design/inspiration.md)
 - [Architecture](docs/architecture/overview.md)
+- [Treasury par yields](docs/data/treasury-yield-curve.md)
+- [Redistribution](docs/data/redistribution.md)
 - [ADR 0001 — stack and prototyping](docs/architecture/decisions/0001-initial-stack-and-prototyping.md)
 - [Engineering workflow](docs/engineering/workflow.md)
 - [Agent responsibilities](docs/engineering/agent-responsibilities.md)
@@ -32,16 +35,18 @@ pnpm ci
 
 The client is a static TypeScript app: React, Vite, Tailwind, and Three.js through React Three Fiber. There is no database and no model API in the production runtime.
 
-| Path                                  | Role                                                             |
-| ------------------------------------- | ---------------------------------------------------------------- |
-| `src/data/`                           | Dataset types, the synthetic scenario, spread math, terrain mesh |
-| `src/scene/`                          | Landscape, shader, camera presets                                |
-| `src/components/`                     | Caption, cross-section, transport                                |
-| `src/prototypes/`                     | Shared switcher: `landscape`, `ribbon`, or `heatmap`             |
-| `src/prototypes/temporal-ribbon/`     | Temporal Current trail                                           |
-| `src/prototypes/topographic-heatmap/` | Hypsometric plan: grid, contours, crosshair, comparison          |
+| Path                                  | Role                                                                                           |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `src/data/`                           | Dataset types, the synthetic scenario, official Treasury par yields, spread math, terrain mesh |
+| `src/scene/`                          | Landscape, shader, camera presets                                                              |
+| `src/components/`                     | Caption, cross-section, transport                                                              |
+| `src/prototypes/`                     | Shared switcher: `landscape`, `ribbon`, or `heatmap`                                           |
+| `src/prototypes/temporal-ribbon/`     | Temporal Current trail                                                                         |
+| `src/prototypes/topographic-heatmap/` | Hypsometric plan: grid, contours, crosshair, comparison                                        |
 
 The synthetic series lives in `src/data/syntheticYieldCurve.ts`. Anchor months are authored shapes for familiar monetary regimes. Other months are cosine interpolation and are flagged `interpolated`. Both kinds are model facts. The badge reads **SYNTHETIC / ILLUSTRATIVE DATA**.
+
+Official daily par yields are a separate file, `public/data/treasury-par-yields-daily.json`. `pnpm fetch:treasury` rebuilds it from the Treasury yearly CSVs. Missing tenors stay null. The prototypes do not display that file yet.
 
 ## Deploy
 
