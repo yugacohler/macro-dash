@@ -3,6 +3,7 @@ import { Component, useEffect, useMemo, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { Caption } from "./components/Caption";
 import { Instrument } from "./components/Instrument";
+import { PrototypeSwitcher } from "./prototypes/PrototypeSwitcher";
 import { buildSyntheticYieldCurve, indexOfDate } from "./data/syntheticYieldCurve";
 import { PRESET_DATES, cameraPose, type CameraPresetId } from "./scene/camera";
 import { YieldLandscape, type SurfacePointer } from "./scene/YieldLandscape";
@@ -66,7 +67,10 @@ export function App() {
   };
 
   return (
-    <div className="relative h-dvh overflow-hidden bg-[#07080d] text-[#e7e2d8]">
+    <div
+      data-prototype="landscape"
+      className="relative h-dvh overflow-hidden bg-[#07080d] text-[#e7e2d8]"
+    >
       <div className="absolute inset-0 touch-none">
         <SceneBoundary>
           <Canvas
@@ -103,6 +107,9 @@ export function App() {
       <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_50%,rgba(7,8,13,0.55)_100%)]" />
       <div className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[34rem] bg-gradient-to-r from-[#07080d] via-[#07080d]/80 to-transparent md:block" />
       <header className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 md:p-6">
+        <div className="pointer-events-auto mb-3 flex justify-end md:absolute md:right-6 md:top-6 md:mb-0">
+          <PrototypeSwitcher current="landscape" />
+        </div>
         <Caption />
       </header>
       <div className="absolute inset-x-0 bottom-0 z-10">

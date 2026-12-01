@@ -22,8 +22,9 @@ Rates such as first-pass acceptance over time are computed from the `first_pass_
 
 ## Log
 
-| date | change | model | harness | cost_usd | completion_time | human_intervention | first_pass_acceptance | defects | visual_quality | independent_review |
-| ---- | ------ | ----- | ------- | -------- | --------------- | ------------------ | --------------------- | ------- | -------------- | ------------------ |
+| date       | change                                    | model    | harness | cost_usd   | completion_time | human_intervention | first_pass_acceptance | defects    | visual_quality                                                                                          | independent_review |
+| ---------- | ----------------------------------------- | -------- | ------- | ---------- | --------------- | ------------------ | --------------------- | ---------- | ------------------------------------------------------------------------------------------------------- | ------------------ |
+| 2026-12-01 | Temporal Current ribbon prototype for #10 | Grok 4.7 | Cursor  | unrecorded | unrecorded      | none               | unrecorded            | none known | Luminous trail on the obsidian field, distinct from the terrain. Inversion stays on the 2s10s filament. | not yet run        |
 
 ## Example row (not a measurement)
 

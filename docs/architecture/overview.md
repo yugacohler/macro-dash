@@ -9,9 +9,20 @@ src/data/curveMath.ts             2s10s, 3m10y, inversion
 src/data/surface.ts               pure mesh: positions, colors, filament weights
 src/scene/                        React Three Fiber landscape, shader, cameras
 src/components/                   HTML instrument: HUD, scrubber, cross-section
+src/prototypes/selectPrototype.ts ?prototype=landscape (default) or ribbon
+src/prototypes/temporal-ribbon/   Temporal Current trail, playback, SVG field
 ```
 
 The mesh math does not import Three.js. Tests run in Node and check the numbers the renderer will draw. The shader adds light, integer contours, the inversion filament, and the selected-month glow. It does not invent a second yield scale.
+
+## Prototypes
+
+The client has two views over one `YieldCurveDataset`.
+
+- **Yield Landscape** (`?prototype=landscape`, and the default when the parameter is absent or unknown) is the terrain in `src/scene/`.
+- **Temporal Current** (`?prototype=ribbon`) is the trail in `src/prototypes/temporal-ribbon/`. Logarithmic maturity, yield as height, and the same luminous yield ramp repeated as color. The bright thread is the selected month. Magenta-coral uses the landscape filament rule (`segmentInversion`): only the part of an inverted curve at or inside the 10-year that sits above the 10-year. Fainter curves are earlier months. Playback steps whole months and does not tween yields between them.
+
+`parsePrototype` reads the query. The top bar switches views without dropping the synthetic badge.
 
 ## Data
 

@@ -10,7 +10,7 @@ Macro Dash is one project with three commitments.
 
 The flagship product is an interactive explorer of the historical US Treasury yield curve. The first dimensions are observation date, Treasury maturity, and yield. Later indicators can join that space. They are not required for the first visualization.
 
-The opening prototype is Yield Landscape: the curve as a terrain you can orbit, scrub, and read. It is built on a labeled synthetic scenario so the instrument can exist before any database or live feed.
+The opening prototype is Yield Landscape: the curve as a terrain you can orbit, scrub, and read. Temporal Current is the second view of that same labeled synthetic scenario: the curve as a trail moving through the regimes. The instrument can exist before any database or live feed.
 
 ## What this is not
 
