@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+@theme {
+  --font-serif: "Fraunces", "Iowan Old Style", Palatino, Georgia, serif;
+  --font-sans: "Outfit", "Avenir Next", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  background: #07080d;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  font-family: var(--font-sans);
+  color: #e7e2d8;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+button:focus-visible,
+input:focus-visible {
+  outline: 1px solid #e6b15a;
+  outline-offset: 3px;
+}
+
+.yield-scrubber {
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.yield-scrubber::-webkit-slider-runnable-track {
+  height: 2px;
+  background: rgba(231, 226, 216, 0.35);
+}
+
+.yield-scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f0e6;
+  box-shadow: 0 0 12px rgba(255, 77, 141, 0.85);
+}
+
+.yield-scrubber::-moz-range-track {
+  height: 2px;
+  background: rgba(231, 226, 216, 0.35);
+  border: 0;
+}
+
+.yield-scrubber::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f0e6;
+  box-shadow: 0 0 12px rgba(255, 77, 141, 0.85);
+}
