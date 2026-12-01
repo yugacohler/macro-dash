@@ -68,6 +68,54 @@ input:focus-visible {
   box-shadow: 0 0 12px rgba(255, 77, 141, 0.85);
 }
 
+html[data-field="ribbon"],
+html[data-field="ribbon"] body {
+  background: #090b10;
+}
+
+.ribbon-scrubber {
+  appearance: none;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.ribbon-scrubber::-webkit-slider-runnable-track {
+  height: 2px;
+  background: rgba(244, 240, 230, 0.35);
+}
+
+.ribbon-scrubber::-webkit-slider-thumb {
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f0e6;
+  box-shadow: 0 0 12px rgba(244, 240, 230, 0.75);
+}
+
+.ribbon-scrubber::-moz-range-track {
+  height: 2px;
+  background: rgba(244, 240, 230, 0.35);
+  border: 0;
+}
+
+.ribbon-scrubber::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 999px;
+  background: #f4f0e6;
+  box-shadow: 0 0 12px rgba(244, 240, 230, 0.75);
+}
+
+.ribbon-plot :focus-visible {
+  outline: 1px solid #e6b15a;
+  outline-offset: 2px;
+}
+
 .plan-scrubber {
   appearance: none;
   height: 16px;

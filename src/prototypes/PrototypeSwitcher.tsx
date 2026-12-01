@@ -24,6 +24,7 @@ export function usePrototype(): [PrototypeId, (id: PrototypeId) => void] {
 
 const OPTIONS: readonly { id: PrototypeId; label: string; full: string }[] = [
   { id: "landscape", label: "Landscape", full: "Yield Landscape" },
+  { id: "ribbon", label: "Current", full: "Temporal Current" },
   { id: "heatmap", label: "Hypsometric", full: "Hypsometric Plan" },
 ];
 
@@ -45,6 +46,7 @@ export function PrototypeSwitcher({
               key={option.id}
               type="button"
               aria-current={selected ? "page" : undefined}
+              aria-label={option.full}
               data-testid={`prototype-${option.id}`}
               onClick={() => onSelect(option.id)}
               className={`border-b px-2 py-1 font-mono text-[10px] tracking-[0.14em] uppercase ${

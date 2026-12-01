@@ -25,6 +25,7 @@ Rates such as first-pass acceptance over time are computed from the `first_pass_
 | date       | change                                          | model    | harness | cost_usd   | completion_time | human_intervention | first_pass_acceptance | defects    | visual_quality                                                                                                                  | independent_review |
 | ---------- | ----------------------------------------------- | -------- | ------- | ---------- | --------------- | ------------------ | --------------------- | ---------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | 2026-12-01 | Hypsometric Plan topographic heatmap, issue #11 | Grok 4.7 | Cursor  | unrecorded | unrecorded      | none               | pending               | none known | Dark-observatory plan: yield as a fixed 0–16% ramp, 100 bp contours, inversion hatch and 2s10s strip kept off the yield channel | not yet run        |
+| 2026-12-01 | Temporal Current ribbon prototype for #10       | Grok 4.7 | Cursor  | unrecorded | unrecorded      | none               | unrecorded            | none known | Luminous trail on the obsidian field, distinct from the terrain. Inversion stays on the 2s10s filament.                         | not yet run        |
 
 ## Example row (not a measurement)
 

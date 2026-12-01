@@ -1,12 +1,15 @@
-export type PrototypeId = "landscape" | "heatmap";
+export type PrototypeId = "landscape" | "heatmap" | "ribbon";
 
-const PROTOTYPES: readonly PrototypeId[] = ["landscape", "heatmap"];
+const PROTOTYPES: readonly PrototypeId[] = ["landscape", "heatmap", "ribbon"];
 
 function isPrototypeId(value: string | null): value is PrototypeId {
-  return value === "landscape" || value === "heatmap";
+  return value === "landscape" || value === "heatmap" || value === "ribbon";
 }
 
-/** Missing or unknown values stay on Yield Landscape so existing links keep working. */
+/**
+ * Missing or unknown values stay on Yield Landscape so existing links keep working.
+ * `heatmap` is Hypsometric Plan. `ribbon` is Temporal Current.
+ */
 export function prototypeFromSearch(search: string): PrototypeId {
   const params = new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
   const value = params.get("prototype");
