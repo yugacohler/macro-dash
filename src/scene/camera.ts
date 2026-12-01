@@ -1,0 +1,66 @@
+import type { YieldCurveDataset } from "../data/types";
+import { indexOfDate } from "../data/syntheticYieldCurve";
+import { requireYield } from "../data/curveMath";
+import { timeToX, yieldToY } from "../data/surface";
+
+export const CAMERA_PRESETS = [
+  { id: "overview", label: "Overview" },
+  { id: "volcker", label: "Volcker Peak" },
+  { id: "inversion-2022", label: "2022–2024 Inversion" },
+  { id: "slice", label: "Cross-Sectional Slice" },
+] as const;
+
+export type CameraPresetId = (typeof CAMERA_PRESETS)[number]["id"];
+
+export const PRESET_DATES = {
+  volcker: "1981-06-01",
+  inversion: "2023-07-01",
+} as const;
+
+export interface CameraPose {
+  position: [number, number, number];
+  target: [number, number, number];
+}
+
+function dateX(dataset: YieldCurveDataset, date: string): number {
+  return timeToX(indexOfDate(dataset, date), dataset.snapshots.length);
+}
+
+export function cameraPose(
+  preset: CameraPresetId,
+  dataset: YieldCurveDataset,
+  activeIndex: number,
+): CameraPose {
+  const count = dataset.snapshots.length;
+  const active = dataset.snapshots[activeIndex] ?? dataset.snapshots[0];
+  if (!active) throw new Error("Cannot frame an empty dataset");
+  const activeX = timeToX(activeIndex, count);
+
+  switch (preset) {
+    case "overview":
+      return { position: [7.2, 13.2, 21.4], target: [-2.2, 2.35, -0.4] };
+    case "volcker": {
+      const x = dateX(dataset, PRESET_DATES.volcker);
+      const peak = yieldToY(
+        requireYield(dataset.snapshots[indexOfDate(dataset, PRESET_DATES.volcker)]!, 3),
+      );
+      return { position: [x + 6.4, peak * 0.72, 5.6], target: [x, peak * 0.58, -0.2] };
+    }
+    case "inversion-2022": {
+      const x = dateX(dataset, PRESET_DATES.inversion);
+      return { position: [x + 5.1, 3.6, 5.8], target: [x, yieldToY(4.2), -0.6] };
+    }
+    case "slice": {
+      const peak = Math.max(...active.observations.map((observation) => observation.yieldPct));
+      const height = yieldToY(peak);
+      return {
+        position: [activeX + 9.4, Math.max(height * 0.55, 2.4), 0.15],
+        target: [activeX, height * 0.42, 0],
+      };
+    }
+    default: {
+      const exhaustive: never = preset;
+      return exhaustive;
+    }
+  }
+}

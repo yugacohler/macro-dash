@@ -1,1 +1,45 @@
-# macro-dash
+# Macro Dash
+
+Macro Dash is an independent project in three parts: a macroeconomic research instrument, a piece of statistical and computational art, and an experiment in autonomous software engineering.
+
+The flagship is an explorer of the US Treasury yield curve — observation date, maturity, and yield — with room for more indicators later. The first prototype, **Yield Landscape**, draws that curve as a terrain. It runs on a deterministic synthetic scenario. Every screen badges that scenario. It is not official market data.
+
+## Quickstart
+
+Requires Node.js 22+. pnpm is pinned to 7.33.7 in `package.json` (Corepack will use that version). pnpm 8 and later reserve the `ci` command, so this repository stays on pnpm 7 in order for `pnpm ci` to run the project gate.
+
+```bash
+pnpm install
+pnpm dev
+pnpm ci
+```
+
+`pnpm dev` serves the app at `http://localhost:5173`. `pnpm ci` is the gate: format check, lint, typecheck, unit tests, and a production build. GitHub Actions runs the same command.
+
+## Where to read next
+
+- [Vision](docs/product/vision.md)
+- [Design principles](docs/design/principles.md)
+- [Architecture](docs/architecture/overview.md)
+- [ADR 0001 — stack and prototyping](docs/architecture/decisions/0001-initial-stack-and-prototyping.md)
+- [Engineering workflow](docs/engineering/workflow.md)
+- [Agent responsibilities](docs/engineering/agent-responsibilities.md)
+- [Budget](docs/engineering/budget.md)
+- [Experiment log](docs/experiments/README.md)
+- [AGENTS.md](AGENTS.md) — instructions for engineering agents
+
+## Application
+
+The client is a static TypeScript app: React, Vite, Tailwind, and Three.js through React Three Fiber. There is no database and no model API in the production runtime.
+
+| Path              | Role                                                             |
+| ----------------- | ---------------------------------------------------------------- |
+| `src/data/`       | Dataset types, the synthetic scenario, spread math, terrain mesh |
+| `src/scene/`      | Landscape, shader, camera presets                                |
+| `src/components/` | Caption, cross-section, transport                                |
+
+The synthetic series lives in `src/data/syntheticYieldCurve.ts`. Anchor months are authored shapes for familiar monetary regimes. Other months are cosine interpolation and are flagged `interpolated`. Both kinds are model facts. The badge reads **SYNTHETIC / ILLUSTRATIVE DATA**.
+
+## Deploy
+
+Pushes to `main` build a static site for GitHub Pages. The workflow sets `VITE_BASE_PATH=/macro-dash/` so asset URLs match a project site. Local dev and `pnpm build` leave the base at `/`. The repository's Pages source has to be **GitHub Actions** before the deploy workflow can publish.

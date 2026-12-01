@@ -1,0 +1,32 @@
+# Experiment log
+
+Macro Dash treats autonomous engineering as an experiment. This file is the lightweight log. Append one row per accepted change that an agent shipped, or per verification pass worth keeping. Do not invent a number you did not measure. Write `unrecorded` and leave the cell honest.
+
+## Fields
+
+| Field                   | What to record                                                            |
+| ----------------------- | ------------------------------------------------------------------------- |
+| `date`                  | ISO date the change was accepted or the review finished                   |
+| `change`                | Pull request or short description of the accepted change                  |
+| `model`                 | Model name and version that did the work                                  |
+| `harness`               | Cursor, Kilo, OpenCode, Codex, or another harness                         |
+| `cost_usd`              | Cost attributable to that accepted change, in USD                         |
+| `completion_time`       | Wall time from start of the attempt to the accepted result                |
+| `human_intervention`    | What a person had to do, or `none`                                        |
+| `first_pass_acceptance` | `yes` if the first complete attempt was accepted, otherwise `no`          |
+| `defects`               | Defects or regressions found after the attempt, or `none known`           |
+| `visual_quality`        | Short note on the visual result when the change is visual                 |
+| `independent_review`    | Who reviewed it independently, and whether the review changed the outcome |
+
+Rates such as first-pass acceptance over time are computed from the `first_pass_acceptance` column. Do not keep a second, hand-waved percentage.
+
+## Log
+
+| date | change | model | harness | cost_usd | completion_time | human_intervention | first_pass_acceptance | defects | visual_quality | independent_review |
+| ---- | ------ | ----- | ------- | -------- | --------------- | ------------------ | --------------------- | ------- | -------------- | ------------------ |
+
+## Example row (not a measurement)
+
+Delete this explanation if you copy the row. Values in parentheses are placeholders, not results.
+
+`2026-12-01 | (PR title) | (model) | (harness) | (cost or unrecorded) | (time or unrecorded) | (what a person did) | (yes/no) | (none known) | (note) | (reviewer or not yet run)`
