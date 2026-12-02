@@ -6,11 +6,13 @@ export function ProvenanceBadge({
   onSelectMode,
   className = "",
   appearance = "observatory",
+  detailClassName = "",
 }: {
   dataset: { isSynthetic: boolean };
   onSelectMode: (mode: DatasetMode) => void;
   className?: string;
   appearance?: "observatory" | "study";
+  detailClassName?: string;
 }) {
   const badge = provenanceBadge(dataset);
   const study = appearance === "study";
@@ -30,7 +32,7 @@ export function ProvenanceBadge({
         {badge.label}
       </p>
       <p
-        className={`mt-2 max-w-sm text-[11px] leading-relaxed ${
+        className={`mt-2 max-w-sm text-[11px] leading-relaxed ${detailClassName} ${
           study ? "text-[var(--land-ink-soft)]" : "text-[#8f8a80]"
         }`}
       >

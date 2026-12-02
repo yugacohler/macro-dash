@@ -14,7 +14,7 @@ pnpm dev
 pnpm ci
 ```
 
-`pnpm dev` serves the app at `http://localhost:5173`. Yield Landscape is the default. `?prototype=landscape` selects it explicitly, `?prototype=ribbon` opens Temporal Current, and `?prototype=heatmap` opens Hypsometric Plan. Yield Landscape studies are `?theme=intaglio` (default, Banknote Intaglio), `?theme=alabaster`, and `?theme=editorial`. The theme parameter is kept when switching prototypes. `pnpm ci` is the gate: format check, lint, typecheck, unit tests, and a production build. GitHub Actions runs the same command.
+`pnpm dev` serves the app at `http://localhost:5173`. The flagship is Yield Landscape in Alabaster & Emerald ([ADR 0002](docs/architecture/decisions/0002-flagship-alabaster-emerald.md)). `?prototype=ribbon` opens Temporal Current and `?prototype=heatmap` opens Hypsometric Plan; those archive views keep the observatory palette. `?theme=intaglio` and `?theme=editorial` still open the other Yield Landscape studies. `?date=` selects a business day and `?compare=` pins up to two dates. `pnpm ci` is the gate: format check, lint, typecheck, unit tests, and a production build. GitHub Actions runs the same command.
 
 ## Where to read next
 
@@ -25,6 +25,7 @@ pnpm ci
 - [Treasury par yields](docs/data/treasury-yield-curve.md)
 - [Redistribution](docs/data/redistribution.md)
 - [ADR 0001 — stack and prototyping](docs/architecture/decisions/0001-initial-stack-and-prototyping.md)
+- [ADR 0002 — flagship Alabaster & Emerald](docs/architecture/decisions/0002-flagship-alabaster-emerald.md)
 - [Engineering workflow](docs/engineering/workflow.md)
 - [Agent responsibilities](docs/engineering/agent-responsibilities.md)
 - [Budget](docs/engineering/budget.md)
@@ -38,9 +39,9 @@ The client is a static TypeScript app: React, Vite, Tailwind, and Three.js throu
 | Path                                  | Role                                                                                           |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `src/data/`                           | Dataset types, the synthetic scenario, official Treasury par yields, spread math, terrain mesh |
-| `src/scene/`                          | Landscape, shader, camera presets, and the three Yield Landscape studies                       |
-| `src/components/`                     | Caption, cross-section, transport                                                              |
-| `src/prototypes/`                     | Shared switcher: `landscape`, `ribbon`, or `heatmap`                                           |
+| `src/scene/`                          | Flagship landscape, shader, camera presets, and the archive studies                            |
+| `src/components/`                     | Caption, cross-section, comparisons, transport                                                 |
+| `src/prototypes/`                     | Archive views: `ribbon` and `heatmap`, reached with `?prototype=`                              |
 | `src/prototypes/temporal-ribbon/`     | Temporal Current trail                                                                         |
 | `src/prototypes/topographic-heatmap/` | Hypsometric plan: grid, contours, crosshair, comparison                                        |
 

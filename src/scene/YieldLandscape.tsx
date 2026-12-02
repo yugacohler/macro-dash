@@ -11,7 +11,8 @@ import {
   timeToX,
   type SurfaceMesh,
 } from "../data/surface";
-import type { CameraPose } from "./camera";
+import { CAMERA_BLEND, dampToward, type CameraPose } from "./camera";
+import { NBER_CONTRACTIONS, contractionIndexSpan } from "../data/nber";
 import {
   landscapeShaderLook,
   landscapeTheme,
@@ -80,8 +81,6 @@ function CameraRig({ pose, engageKey }: { pose: CameraPose; engageKey: number })
   const controlsRef = useRef<OrbitRig | null>(null);
   const steering = useRef(false);
   const reduceMotion = useRef(false);
-  const goalPosition = useRef(new THREE.Vector3());
-  const goalTarget = useRef(new THREE.Vector3());
   const snapped = useRef(false);
 
   useEffect(() => {
@@ -95,15 +94,17 @@ function CameraRig({ pose, engageKey }: { pose: CameraPose; engageKey: number })
   useFrame(() => {
     const controls = controlsRef.current;
     if (!controls || steering.current) return;
-    const blend = !snapped.current || reduceMotion.current ? 1 : 0.085;
+    const blend = !snapped.current || reduceMotion.current ? 1 : CAMERA_BLEND;
     snapped.current = true;
-    camera.position.lerp(
-      goalPosition.current.set(pose.position[0], pose.position[1], pose.position[2]),
-      blend,
+    camera.position.set(
+      dampToward(camera.position.x, pose.position[0], blend),
+      dampToward(camera.position.y, pose.position[1], blend),
+      dampToward(camera.position.z, pose.position[2], blend),
     );
-    controls.target.lerp(
-      goalTarget.current.set(pose.target[0], pose.target[1], pose.target[2]),
-      blend,
+    controls.target.set(
+      dampToward(controls.target.x, pose.target[0], blend),
+      dampToward(controls.target.y, pose.target[1], blend),
+      dampToward(controls.target.z, pose.target[2], blend),
     );
     camera.lookAt(controls.target);
   });
@@ -118,7 +119,7 @@ function CameraRig({ pose, engageKey }: { pose: CameraPose; engageKey: number })
       dampingFactor={0.08}
       minDistance={3.2}
       maxDistance={64}
-      minPolarAngle={0.2}
+      minPolarAngle={0.02}
       maxPolarAngle={Math.PI / 2.05}
       onStart={() => {
         steering.current = true;
@@ -625,12 +626,133 @@ function PlateFrame({ color, inset }: { color: string; inset: number }) {
   );
 }
 
+export interface ComparisonThread {
+  index: number;
+  color: string;
+}
+
+function ReferenceThreads({
+  surface,
+  threads,
+}: {
+  surface: SurfaceMesh;
+  threads: readonly ComparisonThread[];
+}) {
+  const geometry = useMemo(() => {
+    return threads.map((thread, threadIndex) => {
+      const lift = 0.05 + threadIndex * 0.025;
+      const runs: THREE.Vector3[][] = [];
+      let current: THREE.Vector3[] = [];
+      for (let maturity = 0; maturity < surface.maturityCount; maturity += 1) {
+        const vertex = thread.index * surface.maturityCount + maturity;
+        if (surface.present[vertex] !== 1) {
+          if (current.length > 0) runs.push(current);
+          current = [];
+          continue;
+        }
+        const point = threadPoint(surface, vertex);
+        point.y += lift;
+        current.push(point);
+      }
+      if (current.length > 0) runs.push(current);
+      const tubes = runs
+        .filter((points) => points.length >= 2)
+        .map((points) => {
+          const curve = new THREE.CatmullRomCurve3(points, false, "catmullrom", 0.05);
+          return new THREE.TubeGeometry(curve, Math.max(points.length * 2, 2), 0.012, 4, false);
+        });
+      const dots = runs
+        .filter((points) => points.length === 1)
+        .map((points) => points[0])
+        .filter((point): point is THREE.Vector3 => point !== undefined);
+      return { color: thread.color, tubes, dots };
+    });
+  }, [surface, threads]);
+
+  useEffect(
+    () => () => {
+      for (const thread of geometry) {
+        for (const tube of thread.tubes) tube.dispose();
+      }
+    },
+    [geometry],
+  );
+
+  return (
+    <group>
+      {geometry.map((thread, threadIndex) => (
+        <group key={`${thread.color}-${threadIndex}`}>
+          {thread.tubes.map((tube, tubeIndex) => (
+            <mesh key={tubeIndex} geometry={tube} renderOrder={2}>
+              <meshBasicMaterial color={thread.color} toneMapped={false} />
+            </mesh>
+          ))}
+          {thread.dots.map((point, dotIndex) => (
+            <mesh key={dotIndex} position={point} renderOrder={2}>
+              <sphereGeometry args={[0.035, 8, 8]} />
+              <meshBasicMaterial color={thread.color} toneMapped={false} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function RecessionBands({ surface, visible }: { surface: SurfaceMesh; visible: boolean }) {
+  const bands = useMemo(() => {
+    if (!visible) return [];
+    return NBER_CONTRACTIONS.flatMap((contraction) => {
+      const span = contractionIndexSpan(surface.dates, contraction);
+      if (!span) return [];
+      const x0 = timeToX(span.start, surface.timeCount);
+      const x1 = timeToX(span.end, surface.timeCount);
+      const width = Math.max(Math.abs(x1 - x0), 0.12);
+      return [{ id: contraction.id, x: (x0 + x1) / 2, width }];
+    });
+  }, [surface, visible]);
+
+  if (!visible || bands.length === 0) return null;
+  const depth = SURFACE_LAYOUT.maturitySpan + 1.15;
+  const frontZ = -SURFACE_LAYOUT.maturitySpan / 2 - 0.22;
+  return (
+    <group>
+      {bands.map((band) => (
+        <group key={band.id}>
+          <mesh position={[band.x, -0.055, 0]} raycast={ignoreRaycast}>
+            <boxGeometry args={[band.width, 0.02, depth]} />
+            <meshBasicMaterial
+              color="#8AA394"
+              transparent
+              opacity={0.38}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+          <mesh position={[band.x, 0.04, frontZ]} raycast={ignoreRaycast}>
+            <boxGeometry args={[band.width, 0.07, 0.055]} />
+            <meshBasicMaterial
+              color="#5C7A6E"
+              transparent
+              opacity={0.62}
+              depthWrite={false}
+              toneMapped={false}
+            />
+          </mesh>
+        </group>
+      ))}
+    </group>
+  );
+}
+
 export function YieldLandscape({
   dataset,
   index,
   pose,
   engageKey,
   theme,
+  comparisons = [],
+  showRecessions = false,
   onHover,
   onSelect,
 }: {
@@ -639,6 +761,8 @@ export function YieldLandscape({
   pose: CameraPose;
   engageKey: number;
   theme: LandscapeThemeId;
+  comparisons?: readonly ComparisonThread[];
+  showRecessions?: boolean;
   onHover: (pointer: SurfacePointer | null) => void;
   onSelect: (index: number) => void;
 }) {
@@ -656,6 +780,7 @@ export function YieldLandscape({
           <PlateFrame color={spec.ink} inset={0.36} />
         </group>
       ) : null}
+      <RecessionBands surface={surface} visible={showRecessions} />
       <Terrain
         surface={surface}
         dataset={dataset}
@@ -665,6 +790,7 @@ export function YieldLandscape({
         onSelect={onSelect}
       />
       <ActiveThread surface={surface} index={index} theme={theme} />
+      <ReferenceThreads surface={surface} threads={comparisons} />
       <GapRails surface={surface} knots={dataset.maturityMonths} theme={theme} />
       <Scaffold surface={surface} theme={theme} />
     </>

@@ -4,32 +4,51 @@ import * as THREE from "three";
 import { Caption } from "./components/Caption";
 import { DatasetStatus } from "./components/DatasetStatus";
 import { Instrument } from "./components/Instrument";
-import type { DatasetMode } from "./data/datasetMode";
 import {
-  OFFICIAL_PRESETS,
-  initialOfficialIndex,
-  officialPresetById,
-  terrainSample,
-} from "./data/officialCurve";
+  compareDatesFromSearch,
+  comparisonStroke,
+  dateFromSearch,
+  pinDate,
+  searchWithExplorer,
+  stepCalendarMonths,
+  stepSnapshots,
+  togglePinned,
+  unpinDate,
+} from "./data/comparison";
+import type { DatasetMode } from "./data/datasetMode";
+import { initialOfficialIndex, terrainSample } from "./data/officialCurve";
 import { indexOfDate } from "./data/syntheticYieldCurve";
 import type { YieldCurveDataset } from "./data/types";
 import { useYieldDataset } from "./data/useYieldDataset";
 import {
-  CAMERA_PRESETS,
+  ISOMETRIC_POSE,
   PRESET_DATES,
-  cameraPose,
-  focusPose,
-  type CameraPresetId,
+  flagshipCameraPose,
+  type FlagshipCameraId,
 } from "./scene/camera";
 import { landscapeTheme, type LandscapeThemeId } from "./scene/landscapeTheme";
-import { YieldLandscape, type SurfacePointer } from "./scene/YieldLandscape";
+import { YieldLandscape, type ComparisonThread, type SurfacePointer } from "./scene/YieldLandscape";
 
 interface BoundaryState {
   error: Error | null;
 }
 
-function isCameraPreset(value: string): value is CameraPresetId {
-  return CAMERA_PRESETS.some((preset) => preset.id === value);
+type ActiveCamera = Exclude<FlagshipCameraId, "reset">;
+
+function readInitialIndex(dataset: YieldCurveDataset): number {
+  const requested = dateFromSearch(window.location.search);
+  if (requested) {
+    const found = dataset.snapshots.findIndex((snapshot) => snapshot.date === requested);
+    if (found >= 0) return found;
+  }
+  if (dataset.isSynthetic) return indexOfDate(dataset, PRESET_DATES.inversion);
+  return initialOfficialIndex(dataset, window.location.search);
+}
+
+function readInitialPins(dataset: YieldCurveDataset): string[] {
+  return compareDatesFromSearch(window.location.search).filter((date) =>
+    dataset.snapshots.some((snapshot) => snapshot.date === date),
+  );
 }
 
 class SceneBoundary extends Component<{ children: ReactNode }, BoundaryState> {
@@ -67,7 +86,14 @@ export function LandscapeView({ theme }: { theme: LandscapeThemeId }) {
       />
     );
   }
-  return <LandscapeReady dataset={series.dataset} theme={theme} onSelectMode={series.selectMode} />;
+  return (
+    <LandscapeReady
+      key={series.dataset.id}
+      dataset={series.dataset}
+      theme={theme}
+      onSelectMode={series.selectMode}
+    />
+  );
 }
 
 function LandscapeReady({
@@ -81,25 +107,37 @@ function LandscapeReady({
 }) {
   const synthetic = dataset.isSynthetic;
   const terrain = useMemo(() => terrainSample(dataset), [dataset]);
-  const [index, setIndex] = useState(() =>
-    synthetic
-      ? indexOfDate(dataset, PRESET_DATES.inversion)
-      : initialOfficialIndex(dataset, window.location.search),
-  );
+  const [index, setIndex] = useState(() => readInitialIndex(dataset));
   const [playing, setPlaying] = useState(false);
-  const [preset, setPreset] = useState<string>("overview");
-  const surfaceIndex = terrain.surfaceIndex[index] ?? 0;
+  const [cameraPreset, setCameraPreset] = useState<ActiveCamera>("isometric");
   const [engageKey, setEngageKey] = useState(0);
   const [pointer, setPointer] = useState<SurfacePointer | null>(null);
-  const framedDate = terrain.dataset.snapshots[surfaceIndex]?.date;
-  const pose =
-    synthetic && isCameraPreset(preset)
-      ? cameraPose(preset, terrain.dataset, surfaceIndex)
-      : preset === "slice"
-        ? cameraPose("slice", terrain.dataset, surfaceIndex)
-        : preset === "overview" || !framedDate
-          ? cameraPose("overview", terrain.dataset, surfaceIndex)
-          : focusPose(terrain.dataset, framedDate);
+  const [pinned, setPinned] = useState<readonly string[]>(() => readInitialPins(dataset));
+  const [showRecessions, setShowRecessions] = useState(true);
+  const surfaceIndex = terrain.surfaceIndex[index] ?? 0;
+  const pose = flagshipCameraPose(cameraPreset, terrain.dataset, surfaceIndex);
+  const spec = landscapeTheme(theme);
+
+  const pinnedCurves = useMemo(
+    () =>
+      pinned.flatMap((date) => {
+        const snapshot = dataset.snapshots.find((item) => item.date === date);
+        return snapshot ? [snapshot] : [];
+      }),
+    [dataset, pinned],
+  );
+
+  const comparisonThreads = useMemo<ComparisonThread[]>(
+    () =>
+      pinned.flatMap((date, pinIndex) => {
+        const dailyIndex = dataset.snapshots.findIndex((item) => item.date === date);
+        if (dailyIndex < 0) return [];
+        const column = terrain.surfaceIndex[dailyIndex];
+        if (column === undefined) return [];
+        return [{ index: column, color: comparisonStroke(pinIndex) }];
+      }),
+    [dataset, pinned, terrain.surfaceIndex],
+  );
 
   useEffect(() => {
     if (!playing) return undefined;
@@ -109,91 +147,89 @@ function LandscapeReady({
     return () => window.clearInterval(timer);
   }, [dataset.snapshots.length, playing]);
 
-  const presets = synthetic
-    ? CAMERA_PRESETS
-    : [
-        { id: "overview", label: "Overview" },
-        ...OFFICIAL_PRESETS.map((item) => ({ id: item.id, label: item.label })),
-        { id: "slice", label: "Cross-Sectional Slice" },
-      ];
+  useEffect(() => {
+    const date = dataset.snapshots[index]?.date;
+    if (!date) return;
+    const next = searchWithExplorer(window.location.search, { date, compare: pinned });
+    const current = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    const target = `${window.location.pathname}${next}${window.location.hash}`;
+    if (current !== target) window.history.replaceState({}, "", target);
+  }, [dataset, index, pinned]);
 
-  const selectPreset = (next: string) => {
-    setPreset(next);
+  useEffect(() => {
+    const onPop = () => {
+      const search = window.location.search;
+      const requested = dateFromSearch(search);
+      if (requested) {
+        const found = dataset.snapshots.findIndex((snapshot) => snapshot.date === requested);
+        if (found >= 0) setIndex(found);
+      }
+      setPinned(
+        compareDatesFromSearch(search).filter((date) =>
+          dataset.snapshots.some((snapshot) => snapshot.date === date),
+        ),
+      );
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, [dataset]);
+
+  useEffect(() => {
+    const dates = dataset.snapshots.map((snapshot) => snapshot.date);
+    const onKey = (event: KeyboardEvent) => {
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLInputElement && target.type !== "range") return;
+      if (target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement) return;
+      if (target instanceof HTMLElement && target.isContentEditable) return;
+
+      if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+        event.preventDefault();
+        event.stopPropagation();
+        const direction = event.key === "ArrowRight" ? 1 : -1;
+        setPlaying(false);
+        setIndex((current) =>
+          event.shiftKey
+            ? stepCalendarMonths(dates, current, direction * (synthetic ? 12 : 1))
+            : stepSnapshots(dates.length, current, direction),
+        );
+        return;
+      }
+      if (event.repeat) return;
+      if (event.key === " " || event.code === "Space") {
+        event.preventDefault();
+        event.stopPropagation();
+        setPlaying((current) => !current);
+        return;
+      }
+      if (event.key === "c" || event.key === "C") {
+        event.preventDefault();
+        event.stopPropagation();
+        const date = dates[index];
+        if (!date) return;
+        setPinned((current) => togglePinned(current, date));
+      }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [dataset, index, synthetic]);
+
+  const selectCamera = (next: FlagshipCameraId) => {
+    setCameraPreset(next === "reset" ? "isometric" : next);
     setEngageKey((value) => value + 1);
-    if (synthetic && next === "volcker") {
-      setPlaying(false);
-      setIndex(indexOfDate(dataset, PRESET_DATES.volcker));
-      return;
-    }
-    if (synthetic && next === "inversion-2022") {
-      setPlaying(false);
-      setIndex(indexOfDate(dataset, PRESET_DATES.inversion));
-      return;
-    }
-    const official = officialPresetById(next);
-    if (official) {
-      setPlaying(false);
-      setIndex(indexOfDate(dataset, official.date));
-    }
   };
-
-  const spec = landscapeTheme(theme);
 
   return (
     <div
-      className="relative h-full overflow-hidden bg-[var(--land-ground)] text-[var(--land-ink)]"
+      className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[var(--land-ground)] text-[var(--land-ink)] md:block"
       data-testid="yield-landscape"
       data-theme={theme}
+      data-camera={cameraPreset}
     >
-      <div className="absolute inset-0 touch-none">
-        <SceneBoundary>
-          <Canvas
-            className="h-full w-full"
-            dpr={[1, 1.75]}
-            camera={{ position: [7.2, 13.2, 21.4], fov: 34, near: 0.1, far: 180 }}
-            gl={{
-              antialias: true,
-              alpha: false,
-              powerPreference: "high-performance",
-              failIfMajorPerformanceCaveat: false,
-            }}
-            onCreated={({ gl }) => {
-              gl.setClearColor(spec.clear);
-              gl.outputColorSpace = THREE.SRGBColorSpace;
-              gl.toneMapping = THREE.NoToneMapping;
-              gl.toneMappingExposure = 1;
-            }}
-          >
-            <YieldLandscape
-              dataset={terrain.dataset}
-              index={surfaceIndex}
-              pose={pose}
-              engageKey={engageKey}
-              theme={theme}
-              onHover={setPointer}
-              onSelect={(next) => {
-                setPlaying(false);
-                setIndex(terrain.snapshotIndex[next] ?? next);
-              }}
-            />
-          </Canvas>
-        </SceneBoundary>
-      </div>
-      {spec.vignette ? (
-        <div
-          className="pointer-events-none absolute inset-0"
-          style={{ background: spec.vignette }}
-        />
-      ) : null}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-52 bg-gradient-to-b from-[var(--land-ground)] via-[var(--land-ground)]/75 to-transparent md:hidden" />
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[34rem] bg-gradient-to-r from-[var(--land-ground)] from-40% via-[var(--land-ground)]/80 to-transparent md:block" />
-      {spec.frame > 0 ? (
-        <div
-          className="pointer-events-none absolute inset-0 z-20"
-          style={{ boxShadow: `inset 0 0 0 ${spec.frame}px ${spec.ink}` }}
-        />
-      ) : null}
-      <header className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 md:p-6">
+      <header
+        data-testid="landscape-header"
+        className="relative z-20 shrink-0 border-b border-[var(--land-line)] bg-[var(--land-ground)] px-4 pb-3 pt-3 md:pointer-events-none md:absolute md:inset-x-0 md:top-0 md:z-10 md:border-0 md:bg-transparent md:p-6"
+      >
         <Caption
           synthetic={synthetic}
           samplingNote={terrain.note}
@@ -201,18 +237,87 @@ function LandscapeReady({
           onSelectMode={onSelectMode}
         />
       </header>
-      <div className="absolute inset-x-0 bottom-0 z-10">
+      <div
+        data-testid="landscape-stage"
+        className="relative z-0 min-h-[200px] flex-1 basis-0 md:absolute md:inset-0 md:min-h-0"
+      >
+        <div className="absolute inset-0 touch-none">
+          <SceneBoundary>
+            <Canvas
+              className="h-full w-full"
+              dpr={[1, 1.75]}
+              camera={{ position: ISOMETRIC_POSE.position, fov: 34, near: 0.1, far: 180 }}
+              gl={{
+                antialias: true,
+                alpha: false,
+                powerPreference: "high-performance",
+                failIfMajorPerformanceCaveat: false,
+              }}
+              onCreated={({ gl }) => {
+                gl.setClearColor(spec.clear);
+                gl.outputColorSpace = THREE.SRGBColorSpace;
+                gl.toneMapping = THREE.NoToneMapping;
+                gl.toneMappingExposure = 1;
+              }}
+            >
+              <YieldLandscape
+                dataset={terrain.dataset}
+                index={surfaceIndex}
+                pose={pose}
+                engageKey={engageKey}
+                theme={theme}
+                comparisons={comparisonThreads}
+                showRecessions={!synthetic && showRecessions}
+                onHover={setPointer}
+                onSelect={(next) => {
+                  setPlaying(false);
+                  setIndex(terrain.snapshotIndex[next] ?? next);
+                }}
+              />
+            </Canvas>
+          </SceneBoundary>
+        </div>
+        {spec.vignette ? (
+          <div
+            className="pointer-events-none absolute inset-0"
+            style={{ background: spec.vignette }}
+          />
+        ) : null}
+        <div className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[34rem] bg-gradient-to-r from-[var(--land-ground)] from-40% via-[var(--land-ground)]/80 to-transparent md:block" />
+        {spec.frame > 0 ? (
+          <div
+            className="pointer-events-none absolute inset-0 z-20"
+            style={{ boxShadow: `inset 0 0 0 ${spec.frame}px ${spec.ink}` }}
+          />
+        ) : null}
+      </div>
+      <div
+        data-testid="instrument-scroll"
+        className="relative z-30 min-h-0 overflow-y-auto max-md:max-h-[50%] md:absolute md:inset-x-0 md:bottom-0 md:max-h-[52vh]"
+      >
         <Instrument
           dataset={dataset}
           index={index}
           playing={playing}
-          preset={preset}
-          presets={presets}
+          cameraPreset={cameraPreset}
           pointer={pointer}
           theme={theme}
-          onIndex={setIndex}
+          pinned={pinnedCurves}
+          showRecessions={showRecessions}
+          onIndex={(next) => {
+            setPlaying(false);
+            setIndex(next);
+          }}
           onPlaying={setPlaying}
-          onPreset={selectPreset}
+          onCamera={selectCamera}
+          onPin={(date) => setPinned((current) => pinDate(current, date))}
+          onUnpin={(date) => setPinned((current) => unpinDate(current, date))}
+          onToggleActive={() => {
+            const date = dataset.snapshots[index]?.date;
+            if (!date) return;
+            setPinned((current) => togglePinned(current, date));
+          }}
+          onToggleRecessions={() => setShowRecessions((current) => !current)}
         />
       </div>
     </div>

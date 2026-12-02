@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { COMPARE_PRESETS, tenorDeltaBp } from "./comparison.ts";
 import { observationAt, read2s10s } from "./curveMath.ts";
 import { sampleYield } from "./curveGaps.ts";
 import { datasetModeFromSearch, searchForDatasetMode } from "./datasetMode.ts";
@@ -138,6 +139,16 @@ describe("official yield curve", () => {
     expect(treasury.snapshots.some((snapshot) => snapshot.date === OFFICIAL_DEFAULT_DATE)).toBe(
       true,
     );
+    for (const preset of COMPARE_PRESETS) {
+      expect(treasury.snapshots.some((snapshot) => snapshot.date === preset.date)).toBe(true);
+    }
+    const active = treasury.snapshots.find((snapshot) => snapshot.date === "2023-07-03");
+    const covid = treasury.snapshots.find((snapshot) => snapshot.date === "2020-03-09");
+    if (!active || !covid) throw new Error("missing comparison dates");
+    expect(tenorDeltaBp(active, covid, 120)).toBe(332);
+    expect(tenorDeltaBp(active, covid, 24)).toBe(456);
+    expect(tenorDeltaBp(active, covid, 1.5)).toBeNull();
+    expect(tenorDeltaBp(active, covid, 4)).toBeNull();
   });
 
   it("samples the terrain by month without averaging, and leaves the 30-year gap open", () => {
