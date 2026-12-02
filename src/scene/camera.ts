@@ -65,6 +65,69 @@ export function cameraPose(
   }
 }
 
+/**
+ * Flagship camera. Isometric, Front Curve, and Topographic are poses.
+ * Reset is the same pose as Isometric; the view bumps the damping so an
+ * orbited camera flies home. Front Curve frames the active terrain column.
+ */
+export const FLAGSHIP_CAMERA_CONTROLS = [
+  { id: "isometric", label: "Isometric" },
+  { id: "front", label: "Front Curve" },
+  { id: "topographic", label: "Topographic" },
+  { id: "reset", label: "Reset" },
+] as const;
+
+export type FlagshipCameraId = (typeof FLAGSHIP_CAMERA_CONTROLS)[number]["id"];
+
+/** Per-frame blend while a preset eases in. 1 snaps. Orbit damping is separate. */
+export const CAMERA_BLEND = 0.085;
+
+export function dampToward(current: number, goal: number, blend: number): number {
+  return current + (goal - current) * blend;
+}
+
+/** Three-quarter view. The mass sits right of the placard, above the instrument card. */
+export const ISOMETRIC_POSE: CameraPose = {
+  position: [-12.5, 12.4, 18.5],
+  target: [1.4, 1.7, -0.3],
+};
+
+const TOPOGRAPHIC_POSE: CameraPose = {
+  position: [0, 28, 2.2],
+  target: [0, 0, 0],
+};
+
+export function flagshipCameraPose(
+  preset: FlagshipCameraId,
+  dataset: YieldCurveDataset,
+  activeIndex: number,
+): CameraPose {
+  switch (preset) {
+    case "isometric":
+    case "reset":
+      return ISOMETRIC_POSE;
+    case "topographic":
+      return TOPOGRAPHIC_POSE;
+    case "front": {
+      const count = dataset.snapshots.length;
+      const index = Math.min(Math.max(activeIndex, 0), Math.max(count - 1, 0));
+      const active = dataset.snapshots[index] ?? dataset.snapshots[0];
+      if (!active || count === 0) return ISOMETRIC_POSE;
+      const x = timeToX(index, count);
+      const peak = Math.max(0, ...active.observations.map((observation) => observation.yieldPct));
+      const height = yieldToY(peak);
+      return {
+        position: [x + 8.8, Math.max(height * 0.7, 2.35), 0.4],
+        target: [x, Math.max(height * 0.42, 1.05), 0],
+      };
+    }
+    default: {
+      const exhaustive: never = preset;
+      return exhaustive;
+    }
+  }
+}
+
 /** Frame one business day on a terrain that may not include the synthetic Volcker ridge. */
 export function focusPose(dataset: YieldCurveDataset, date: string): CameraPose {
   const count = dataset.snapshots.length;

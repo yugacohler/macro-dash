@@ -7,7 +7,7 @@ import { landscapeCssVars, landscapeTheme } from "./scene/landscapeTheme";
 import { useLandscapeTheme } from "./scene/useLandscapeTheme";
 
 const TITLES = {
-  landscape: "Macro Dash — Yield Landscape",
+  landscape: "Macro Dash — Yield Curve Explorer",
   heatmap: "Macro Dash — Hypsometric Plan",
   ribbon: "Macro Dash — Temporal Current",
 } as const;
@@ -16,7 +16,7 @@ const OBSERVATORY = "#07080d";
 
 export function App() {
   const [prototype, selectPrototype] = usePrototype();
-  const [theme, selectTheme] = useLandscapeTheme();
+  const [theme] = useLandscapeTheme();
   const landscape = prototype === "landscape";
 
   useLayoutEffect(() => {
@@ -49,12 +49,7 @@ export function App() {
       data-landscape-theme={landscape ? theme : undefined}
       style={landscape ? (landscapeCssVars(theme) as CSSProperties) : undefined}
     >
-      <PrototypeSwitcher
-        current={prototype}
-        onSelect={selectPrototype}
-        theme={landscape ? theme : null}
-        onSelectTheme={selectTheme}
-      />
+      {landscape ? null : <PrototypeSwitcher current={prototype} onSelect={selectPrototype} />}
       <div className="relative min-h-0 flex-1">
         {prototype === "heatmap" ? (
           <HypsometricPlan />

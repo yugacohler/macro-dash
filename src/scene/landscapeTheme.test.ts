@@ -32,15 +32,15 @@ function contrast(foreground: string, background: string): number {
 }
 
 describe("landscape theme query", () => {
-  it("defaults to banknote intaglio", () => {
-    expect(themeFromSearch("")).toBe("intaglio");
-    expect(themeFromSearch("?")).toBe("intaglio");
-    expect(themeFromSearch("?theme=")).toBe("intaglio");
-    expect(themeFromSearch("?theme=navy")).toBe("intaglio");
-    expect(themeFromSearch("?theme=INTAGLIO")).toBe("intaglio");
-    expect(themeFromSearch("?theme=Editorial")).toBe("intaglio");
-    expect(themeFromSearch("?prototype=landscape")).toBe("intaglio");
-    expect(themeFromSearch("?prototype=heatmap")).toBe("intaglio");
+  it("defaults to Alabaster & Emerald", () => {
+    expect(themeFromSearch("")).toBe("alabaster");
+    expect(themeFromSearch("?")).toBe("alabaster");
+    expect(themeFromSearch("?theme=")).toBe("alabaster");
+    expect(themeFromSearch("?theme=navy")).toBe("alabaster");
+    expect(themeFromSearch("?theme=ALABASTER")).toBe("alabaster");
+    expect(themeFromSearch("?theme=Editorial")).toBe("alabaster");
+    expect(themeFromSearch("?prototype=landscape")).toBe("alabaster");
+    expect(themeFromSearch("?prototype=heatmap")).toBe("alabaster");
   });
 
   it("parses the three study ids exactly", () => {
@@ -71,7 +71,7 @@ describe("landscape theme query", () => {
 
   it("drops an id outside the three studies", () => {
     const next = searchForTheme("?theme=editorial&prototype=heatmap", "nope" as LandscapeThemeId);
-    expect(themeFromSearch(next)).toBe("intaglio");
+    expect(themeFromSearch(next)).toBe("alabaster");
     expect(prototypeFromSearch(next)).toBe("heatmap");
     expect(next.includes("nope")).toBe(false);
   });

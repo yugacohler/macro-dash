@@ -19,7 +19,7 @@ The mesh math does not import Three.js. Tests run in Node and check the numbers 
 
 ## Prototypes
 
-The client has three views over one `YieldCurveDataset`. The top bar selects them. An absent or unknown `prototype` stays on the landscape.
+The client has three views over one `YieldCurveDataset`. Yield Landscape in Alabaster & Emerald is the flagship ([ADR 0002](decisions/0002-flagship-alabaster-emerald.md)). An absent or unknown `prototype` stays on that landscape, and the default screen does not show a prototype switcher. `?prototype=ribbon` and `?prototype=heatmap` still open the archive views.
 
 - **Yield Landscape** (`?prototype=landscape`) is the terrain in `src/scene/`.
 - **Temporal Current** (`?prototype=ribbon`) is the trail in `src/prototypes/temporal-ribbon/`. Logarithmic maturity, yield as height, and the same luminous yield ramp repeated as color. The bright thread is the selected observation. Magenta-coral uses the landscape filament rule (`segmentInversion`): only the part of an inverted curve at or inside the 10-year that sits above the 10-year. On the synthetic series, fainter curves are earlier months. On the official series they are earlier business days, about one per month, and a missing tenor is a break. Playback steps whole observations and does not tween yields between them.

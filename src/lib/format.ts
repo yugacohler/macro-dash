@@ -45,6 +45,18 @@ export function formatYield(yieldPct: number): string {
   return `${yieldPct.toFixed(2)}%`;
 }
 
+/**
+ * Signed basis points for Active − Pinned.
+ * Null is an em dash: the tenor was not published on one of the two dates.
+ */
+export function formatDeltaBp(deltaBp: number | null): string {
+  if (deltaBp === null || !Number.isFinite(deltaBp)) return "—";
+  const rounded = Math.round(deltaBp);
+  if (rounded === 0) return "0 bp";
+  const sign = rounded > 0 ? "+" : "−";
+  return `${sign}${Math.abs(rounded)} bp`;
+}
+
 export function formatSpreadOrBlank(spreadPct: number | null): string {
   if (spreadPct === null || !Number.isFinite(spreadPct)) return "Not published";
   return formatSpreadBp(spreadPct);

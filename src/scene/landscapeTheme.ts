@@ -8,7 +8,8 @@ export const LANDSCAPE_THEME_IDS = ["intaglio", "alabaster", "editorial"] as con
 
 export type LandscapeThemeId = (typeof LANDSCAPE_THEME_IDS)[number];
 
-export const DEFAULT_LANDSCAPE_THEME: LandscapeThemeId = "intaglio";
+/** Alabaster & Emerald is the flagship identity. See ADR 0002. */
+export const DEFAULT_LANDSCAPE_THEME: LandscapeThemeId = "alabaster";
 
 /** Fixed yield-color domain. Values outside it clamp to the end stops. */
 export const YIELD_RAMP_MAX = 16;
@@ -334,7 +335,7 @@ function paramsFrom(search: string): URLSearchParams {
   return new URLSearchParams(search.startsWith("?") ? search.slice(1) : search);
 }
 
-/** Missing or unknown values stay on Banknote Intaglio. */
+/** Missing or unknown values stay on Alabaster & Emerald, the flagship identity. */
 export function themeFromSearch(search: string): LandscapeThemeId {
   const value = paramsFrom(search).get("theme");
   return isLandscapeTheme(value) ? value : DEFAULT_LANDSCAPE_THEME;

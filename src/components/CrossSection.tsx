@@ -1,3 +1,4 @@
+import { comparisonStroke } from "../data/comparison";
 import { adjacentPublishedPairs } from "../data/curveGaps";
 import { observationAt, read2s10s } from "../data/curveMath";
 import type { YieldCurveSnapshot } from "../data/types";
@@ -19,6 +20,21 @@ function yOf(yieldPct: number): number {
   return PAD.top + (1 - t) * (HEIGHT - PAD.top - PAD.bottom);
 }
 
+function comparisonPath(
+  curve: YieldCurveSnapshot,
+  maturityMonths: readonly number[],
+  minMonths: number,
+  maxMonths: number,
+): string {
+  return adjacentPublishedPairs(maturityMonths, curve)
+    .map(([left, right]) => {
+      const move = `M${xOf(left.maturityMonths, minMonths, maxMonths).toFixed(2)} ${yOf(left.yieldPct).toFixed(2)}`;
+      const line = `L${xOf(right.maturityMonths, minMonths, maxMonths).toFixed(2)} ${yOf(right.yieldPct).toFixed(2)}`;
+      return `${move} ${line}`;
+    })
+    .join(" ");
+}
+
 export function CrossSection({
   snapshot,
   maturityMonths,
@@ -26,6 +42,7 @@ export function CrossSection({
   ink,
   muted,
   accent,
+  comparisons = [],
 }: {
   snapshot: YieldCurveSnapshot;
   maturityMonths: readonly number[];
@@ -33,6 +50,7 @@ export function CrossSection({
   ink: string;
   muted: string;
   accent: string;
+  comparisons?: readonly YieldCurveSnapshot[];
 }) {
   const minMonths = maturityMonths[0] ?? 3;
   const maxMonths = maturityMonths[maturityMonths.length - 1] ?? 360;
@@ -49,7 +67,11 @@ export function CrossSection({
       <svg
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         role="img"
-        aria-label={`${synthetic ? "Illustrative yield curve" : "Treasury par yield curve"} on ${formatLongDate(snapshot.date)}`}
+        aria-label={`${synthetic ? "Illustrative yield curve" : "Treasury par yield curve"} on ${formatLongDate(snapshot.date)}${
+          comparisons.length > 0
+            ? `. Pinned comparison ${comparisons.map((curve) => formatLongDate(curve.date)).join(" and ")}`
+            : ""
+        }`}
         className="h-28 w-full md:h-40"
       >
         {grid.map((level) => (
@@ -73,6 +95,17 @@ export function CrossSection({
               {level}
             </text>
           </g>
+        ))}
+        {comparisons.map((curve, index) => (
+          <path
+            key={curve.date}
+            d={comparisonPath(curve, maturityMonths, minMonths, maxMonths)}
+            fill="none"
+            stroke={comparisonStroke(index)}
+            strokeWidth="1.5"
+            strokeDasharray="5 3.5"
+            strokeLinecap="round"
+          />
         ))}
         {tenYear !== undefined ? (
           <line
@@ -129,8 +162,10 @@ export function CrossSection({
           </text>
         ))}
       </svg>
-      <figcaption className="mt-1 font-mono text-[9px] tracking-wide text-[var(--land-muted)]">
-        Log maturity. Yield in % per annum. Dashed mark is the 10-year.
+      <figcaption className="mt-1 font-mono text-[9px] leading-snug tracking-wide text-[var(--land-muted)]">
+        Log maturity. % per annum. Solid is the active day
+        {comparisons.length > 0 ? "; dashed emerald-slate is a pinned date" : ""}. Burgundy marks
+        only the active curve's inverted segment. The dashed horizontal mark is the 10-year.
       </figcaption>
     </figure>
   );
