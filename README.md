@@ -14,7 +14,7 @@ pnpm dev
 pnpm ci
 ```
 
-`pnpm dev` serves the app at `http://localhost:5173`. Yield Landscape is the default. `?prototype=landscape` selects it explicitly, `?prototype=ribbon` opens Temporal Current, and `?prototype=heatmap` opens Hypsometric Plan. `pnpm ci` is the gate: format check, lint, typecheck, unit tests, and a production build. GitHub Actions runs the same command.
+`pnpm dev` serves the app at `http://localhost:5173`. Yield Landscape is the default. `?prototype=landscape` selects it explicitly, `?prototype=ribbon` opens Temporal Current, and `?prototype=heatmap` opens Hypsometric Plan. Yield Landscape studies are `?theme=intaglio` (default, Banknote Intaglio), `?theme=alabaster`, and `?theme=editorial`. The theme parameter is kept when switching prototypes. `pnpm ci` is the gate: format check, lint, typecheck, unit tests, and a production build. GitHub Actions runs the same command.
 
 ## Where to read next
 
@@ -38,7 +38,7 @@ The client is a static TypeScript app: React, Vite, Tailwind, and Three.js throu
 | Path                                  | Role                                                                                           |
 | ------------------------------------- | ---------------------------------------------------------------------------------------------- |
 | `src/data/`                           | Dataset types, the synthetic scenario, official Treasury par yields, spread math, terrain mesh |
-| `src/scene/`                          | Landscape, shader, camera presets                                                              |
+| `src/scene/`                          | Landscape, shader, camera presets, and the three Yield Landscape studies                       |
 | `src/components/`                     | Caption, cross-section, transport                                                              |
 | `src/prototypes/`                     | Shared switcher: `landscape`, `ribbon`, or `heatmap`                                           |
 | `src/prototypes/temporal-ribbon/`     | Temporal Current trail                                                                         |

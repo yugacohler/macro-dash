@@ -7,7 +7,7 @@ The picture has to be readable as data, even when it is also an object.
 - Yield is encoded first as **height**, linear in percent per annum.
 - Surface **color** repeats yield. It does not mean inversion, provenance, or a second variable.
 - **Contour lines** repeat integer yield levels, so the scale is not carried by hue alone.
-- The **magenta filament** means one thing: on a date where the 2-year yield is above the 10-year, the part of the curve at or inside the 10-year that sits above the 10-year yield. Longer maturities are not painted magenta just because the date is inverted.
+- The **inversion filament** means one thing: on a date where the 2-year yield is above the 10-year, the part of the curve at or inside the 10-year that sits above the 10-year yield. Longer maturities are not painted with that ink just because the date is inverted. On Yield Landscape the ink is the study accent (vermilion, burgundy, or crimson). Temporal Current and Hypsometric Plan still use magenta.
 - The **bright thread** is the selected month. Its color does not encode inversion. The HUD does, in words.
 - The maturity axis is **logarithmic** so the standard tenors (3M through 30Y) stay separable. The scale is stated in the interface. Yield values are not warped to fit it.
 - Spreads use the market sign: longer tenor minus shorter tenor. Negative means inverted. The ribbon is labeled.
@@ -25,6 +25,12 @@ Do not drop the badge to make a screenshot cleaner.
 The prototype's direction is **Luminous Observatory**: a dark instrument, warm paper-white type, a serif for names and dates, mono figures for readings, and a terrain of light rather than a panel of cards. Amber marks the synthetic badge. Magenta is reserved for inversion. Gold-to-copper is high yield. Abyssal blue is low yield.
 
 This is the founding direction of the prototype, commissioned with the charter. Replacing the flagship identity later is an escalation (see AGENTS.md), not a casual restyle. Small craft adjustments that keep this direction — spacing, a camera, a contour width — are ordinary engineering.
+
+## Yield Landscape studies
+
+On 2026-12-02 the founder directed three white-and-green studies of Yield Landscape, the flagship view, in place of the navy observatory palette on that view only. They switch with `?theme=intaglio|alabaster|editorial` (default `intaglio`) and with a pill control on the Yield Landscape header. Banknote Intaglio, Alabaster & Emerald, and Reserve Editorial are studies for the founder to choose among. They are not a recorded replacement of the flagship identity. Temporal Current and Hypsometric Plan keep the Luminous Observatory palette until that choice is made.
+
+Surface color still repeats yield on a fixed 0–16% per annum ramp. Height remains the primary encoding. The inversion filament keeps the meaning above. Brass, where a study uses it, marks a prominent yield crest and the selected-day frame, and the caption says so.
 
 ## Inspiration and how the three prototypes are compared
 

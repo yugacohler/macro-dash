@@ -4,6 +4,7 @@ import {
   SURFACE_LAYOUT,
   buildSurfaceMesh,
   maturityToZ,
+  regimeRidgeWeights,
   resampleLogMaturities,
   segmentInversion,
   surfaceFromDataset,
@@ -14,12 +15,14 @@ import {
 } from "./surface";
 
 describe("yield color", () => {
-  it("moves from blue lows to warm highs and ignores inversion", () => {
+  it("uses the intaglio ramp by default, cotton lows to pine highs", () => {
     const low = yieldToColor(0.5);
     const high = yieldToColor(15);
-    expect(high[0]).toBeGreaterThan(low[0]);
-    expect(low[2]).toBeGreaterThan(low[0]);
-    expect(high[0]).toBeGreaterThan(high[2]);
+    expect(low[0]).toBeGreaterThan(0.75);
+    expect(high[1]).toBeGreaterThan(high[0]);
+    expect(high[1]).toBeGreaterThan(high[2]);
+    const sum = (rgb: readonly number[]) => rgb.reduce((total, channel) => total + channel, 0);
+    expect(sum(low)).toBeGreaterThan(sum(high));
     for (const channel of [...low, ...high]) {
       expect(channel).toBeGreaterThanOrEqual(0);
       expect(channel).toBeLessThanOrEqual(1);
@@ -36,6 +39,29 @@ describe("segment inversion", () => {
     expect(segmentInversion(8, 240, 5, 4)).toBe(0);
     expect(segmentInversion(6, 24, 4, 5)).toBe(0);
     expect(segmentInversion(3.9, 24, 5, 4)).toBe(0);
+  });
+});
+
+describe("regime ridges", () => {
+  it("marks a prominent crest and leaves a mild wiggle unmarked", () => {
+    const yields = [1, 1.2, 1.1, 4.2, 1.4, 1.1, 1];
+    const present = new Uint8Array(yields.length).fill(1);
+    const ridges = regimeRidgeWeights(yields, present, yields.length, 1, 3, 0.75);
+    expect(ridges[3]).toBe(1);
+    expect(ridges[2]).toBeCloseTo(0.4);
+    expect(ridges[4]).toBeCloseTo(0.4);
+    expect(ridges[0]).toBe(0);
+    expect(ridges[6]).toBe(0);
+
+    const mild = regimeRidgeWeights(
+      [2, 2.1, 2.4, 2.1, 2],
+      new Uint8Array(5).fill(1),
+      5,
+      1,
+      2,
+      0.75,
+    );
+    expect(Math.max(...mild)).toBe(0);
   });
 });
 
@@ -128,6 +154,26 @@ describe("surface mesh", () => {
     expect(hot.positions[1]).toBeCloseTo(4 * SURFACE_LAYOUT.yieldScale);
     expect(hot.inversion[0]).toBe(1);
     expect(calm.inversion[0]).toBe(0);
+  });
+
+  it("paints each study from its own ramp", () => {
+    const grid = {
+      dates: ["2000-01-01"],
+      maturityMonths: [24],
+      yieldPct: [8],
+      inversion: [0],
+    };
+    const themes = ["intaglio", "alabaster", "editorial"] as const;
+    const painted = themes.map((theme) => {
+      const mesh = buildSurfaceMesh(grid, theme);
+      const expected = yieldToColor(8, theme);
+      expect(mesh.colors[0]).toBeCloseTo(expected[0]);
+      expect(mesh.colors[1]).toBeCloseTo(expected[1]);
+      expect(mesh.colors[2]).toBeCloseTo(expected[2]);
+      return [mesh.colors[0], mesh.colors[1], mesh.colors[2]];
+    });
+    expect(painted[0]).not.toEqual(painted[1]);
+    expect(painted[1]).not.toEqual(painted[2]);
   });
 
   it("builds the full illustrative terrain with filament on the 2023 inversion", () => {

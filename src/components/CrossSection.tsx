@@ -23,10 +23,16 @@ export function CrossSection({
   snapshot,
   maturityMonths,
   synthetic,
+  ink,
+  muted,
+  accent,
 }: {
   snapshot: YieldCurveSnapshot;
   maturityMonths: readonly number[];
   synthetic: boolean;
+  ink: string;
+  muted: string;
+  accent: string;
 }) {
   const minMonths = maturityMonths[0] ?? 3;
   const maxMonths = maturityMonths[maturityMonths.length - 1] ?? 360;
@@ -53,14 +59,14 @@ export function CrossSection({
               x2={WIDTH - PAD.right}
               y1={yOf(level)}
               y2={yOf(level)}
-              stroke="#e7e2d8"
-              strokeOpacity={level === 0 ? 0.35 : 0.12}
+              stroke={ink}
+              strokeOpacity={level === 0 ? 0.4 : 0.16}
             />
             <text
               x={PAD.left - 6}
               y={yOf(level) + 3}
               textAnchor="end"
-              fill="#8f8a80"
+              fill={muted}
               fontSize="9"
               fontFamily="IBM Plex Mono, ui-monospace, monospace"
             >
@@ -74,7 +80,7 @@ export function CrossSection({
             x2={xOf(120, minMonths, maxMonths)}
             y1={yOf(tenYear)}
             y2={yOf(tenYear)}
-            stroke="#ff4d8d"
+            stroke={accent}
             strokeOpacity={inverted ? 0.85 : 0.28}
             strokeDasharray="3 3"
           />
@@ -92,7 +98,7 @@ export function CrossSection({
               y1={yOf(observation.yieldPct)}
               x2={xOf(next.maturityMonths, minMonths, maxMonths)}
               y2={yOf(next.yieldPct)}
-              stroke={hot ? "#ff4d8d" : "#e7e2d8"}
+              stroke={hot ? accent : ink}
               strokeWidth={hot ? 2.2 : 1.6}
             />
           );
@@ -105,7 +111,7 @@ export function CrossSection({
               cx={xOf(observation.maturityMonths, minMonths, maxMonths)}
               cy={yOf(observation.yieldPct)}
               r={marked ? 2.6 : 1.7}
-              fill={marked && inverted && observation.maturityMonths === 24 ? "#ff4d8d" : "#f4f0e6"}
+              fill={marked && inverted && observation.maturityMonths === 24 ? accent : ink}
             />
           );
         })}
@@ -115,7 +121,7 @@ export function CrossSection({
             x={xOf(months, minMonths, maxMonths)}
             y={HEIGHT - 6}
             textAnchor="middle"
-            fill="#8f8a80"
+            fill={muted}
             fontSize="9"
             fontFamily="IBM Plex Mono, ui-monospace, monospace"
           >
@@ -123,8 +129,8 @@ export function CrossSection({
           </text>
         ))}
       </svg>
-      <figcaption className="mt-1 font-mono text-[9px] tracking-wide text-[#7d786e]">
-        Log maturity, yield in percent. Dashed mark is the 10-year.
+      <figcaption className="mt-1 font-mono text-[9px] tracking-wide text-[var(--land-muted)]">
+        Log maturity. Yield in % per annum. Dashed mark is the 10-year.
       </figcaption>
     </figure>
   );

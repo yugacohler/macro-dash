@@ -151,3 +151,33 @@ html[data-field="ribbon"] body {
   border-radius: 999px;
   background: #f4f0e6;
 }
+
+[data-landscape-theme] .yield-scrubber::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--land-track);
+}
+
+[data-landscape-theme] .yield-scrubber::-webkit-slider-thumb {
+  background: var(--land-ink);
+  box-shadow: 0 0 0 2px var(--land-ground);
+}
+
+[data-landscape-theme] .yield-scrubber::-moz-range-track {
+  height: 2px;
+  background: var(--land-track);
+  border: 0;
+}
+
+[data-landscape-theme] .yield-scrubber::-moz-range-thumb {
+  background: var(--land-ink);
+  box-shadow: 0 0 0 2px var(--land-ground);
+}
+
+[data-landscape-theme="editorial"] .yield-scrubber::-webkit-slider-thumb,
+[data-landscape-theme="editorial"] .yield-scrubber::-moz-range-thumb {
+  border-radius: 1px;
+}
+
+[data-landscape-theme] :focus-visible {
+  outline-color: var(--land-focus);
+}

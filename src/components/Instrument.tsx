@@ -8,6 +8,7 @@ import {
   formatTenor,
   formatYieldOrBlank,
 } from "../lib/format";
+import { landscapeTheme, type LandscapeThemeId } from "../scene/landscapeTheme";
 import type { SurfacePointer } from "../scene/YieldLandscape";
 import { CrossSection } from "./CrossSection";
 
@@ -57,6 +58,7 @@ export function Instrument({
   preset,
   presets,
   pointer,
+  theme,
   onIndex,
   onPlaying,
   onPreset,
@@ -67,6 +69,7 @@ export function Instrument({
   preset: string;
   presets: readonly { id: string; label: string }[];
   pointer: SurfacePointer | null;
+  theme: LandscapeThemeId;
   onIndex: (index: number) => void;
   onPlaying: (playing: boolean) => void;
   onPreset: (preset: string) => void;
@@ -79,9 +82,17 @@ export function Instrument({
   if (!snapshot) return null;
   const synthetic = dataset.isSynthetic;
   const regime = regimeById(dataset, snapshot.regimeId);
+  const spec = landscapeTheme(theme);
   const spread = read2s10s(snapshot);
   const billSpread = read3m10y(snapshot);
   const inverted = spread !== null && spread < 0;
+  const billInverted = billSpread !== null && billSpread < 0;
+  const statusClass =
+    spread === null
+      ? "tracking-[0.16em] text-[var(--land-muted)]"
+      : inverted
+        ? "tracking-[0.16em] text-[var(--land-accent)]"
+        : "tracking-[0.16em] text-[var(--land-emerald)]";
   const anchor = snapshot.observations[0]?.sourceType === "observed";
   const last = dataset.snapshots.length - 1;
   const firstYear = dataset.snapshots[0]?.date.slice(0, 4) ?? "";
@@ -97,7 +108,7 @@ export function Instrument({
   };
 
   return (
-    <div className="max-h-[46dvh] overflow-y-auto border-t border-white/10 bg-[#07080d]/90 backdrop-blur-md md:max-h-none">
+    <div className="max-h-[46dvh] overflow-y-auto border-t border-[var(--land-line)] bg-[var(--land-panel)] text-[var(--land-ink)] shadow-[var(--land-shadow)] backdrop-blur-md md:max-h-none">
       <div className="mx-auto grid max-w-6xl gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_280px] md:px-6 md:py-4">
         <div className="order-2 min-w-0 md:order-1">
           <div className="flex flex-wrap items-end justify-between gap-3">
@@ -116,7 +127,7 @@ export function Instrument({
                         : "Play the business-day sequence"
                   }
                   onClick={() => onPlaying(!playing)}
-                  className="grid h-9 w-9 place-items-center border border-white/20 text-[#f4f0e6] hover:border-white/50"
+                  className="grid h-9 w-9 place-items-center rounded-[var(--land-panel-radius)] border border-[var(--land-line)] text-[var(--land-ink)]"
                 >
                   {playing ? (
                     <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
@@ -130,10 +141,10 @@ export function Instrument({
                   )}
                 </button>
                 <div>
-                  <p className="font-serif text-2xl leading-none text-[#f4f0e6] md:text-3xl">
+                  <p className="font-serif text-2xl leading-none text-[var(--land-ink)] md:text-3xl">
                     {formatLongDate(snapshot.date)}
                   </p>
-                  <p className="mt-1 font-mono text-[10px] tracking-[0.14em] text-[#a39e93]">
+                  <p className="mt-1 font-mono text-[10px] tracking-[0.14em] text-[var(--land-muted)]">
                     {regime.label} ·{" "}
                     {synthetic
                       ? anchor
@@ -148,28 +159,30 @@ export function Instrument({
             </div>
             <div className="font-mono text-[11px] leading-relaxed tabular">
               <p>
-                <span className="text-[#8f8a80]">2s10s </span>
-                <span className={inverted ? "text-[#ff4d8d]" : "text-[#f4f0e6]"}>
+                <span className="text-[var(--land-muted)]">2s10s </span>
+                <span className={inverted ? "text-[var(--land-accent)]" : "text-[var(--land-ink)]"}>
                   {formatSpreadOrBlank(spread)}
                 </span>
               </p>
               <p>
-                <span className="text-[#8f8a80]">3m10y </span>
-                <span className="text-[#f4f0e6]">{formatSpreadOrBlank(billSpread)}</span>
+                <span className="text-[var(--land-muted)]">3m10y </span>
+                <span
+                  className={billInverted ? "text-[var(--land-accent)]" : "text-[var(--land-ink)]"}
+                >
+                  {formatSpreadOrBlank(billSpread)}
+                </span>
               </p>
-              <p
-                className={
-                  inverted ? "tracking-[0.16em] text-[#ff4d8d]" : "tracking-[0.16em] text-[#9fd0c6]"
-                }
-              >
+              <p className={statusClass}>
                 {spread === null ? "NOT PUBLISHED" : inverted ? "INVERTED" : "UPWARD"}
               </p>
             </div>
           </div>
 
-          <p className="mt-2 max-w-xl text-[12px] leading-snug text-[#a39e93]">{regime.summary}</p>
+          <p className="mt-2 max-w-xl text-[12px] leading-snug text-[var(--land-ink-soft)]">
+            {regime.summary}
+          </p>
 
-          <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] tabular text-[#d9d3c8]">
+          <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-1 font-mono text-[11px] text-[var(--land-ink-soft)] tabular">
             {tenorMonths.map((maturityMonths) => {
               const observation = observationAt(snapshot, maturityMonths);
               const keyTenor = maturityMonths === 24 || maturityMonths === 120;
@@ -177,16 +190,22 @@ export function Instrument({
               return (
                 <li
                   key={maturityMonths}
-                  className={hot ? "text-[#ff4d8d]" : keyTenor ? "text-[#f4f0e6]" : undefined}
+                  className={
+                    hot
+                      ? "text-[var(--land-accent)]"
+                      : keyTenor
+                        ? "text-[var(--land-ink)]"
+                        : undefined
+                  }
                 >
-                  <span className="text-[#7d786e]">{formatTenor(maturityMonths)} </span>
+                  <span className="text-[var(--land-muted)]">{formatTenor(maturityMonths)} </span>
                   {formatYieldOrBlank(observation?.yieldPct ?? null)}
                 </li>
               );
             })}
           </ul>
 
-          <p className="mt-2 min-h-4 font-mono text-[11px] text-[#f4f0e6]">
+          <p className="mt-2 min-h-4 font-mono text-[11px] text-[var(--land-ink)]">
             {pointer
               ? `Pointer ${formatLongDate(pointer.date)} · ${formatTenor(pointer.maturityMonths)} · ${formatYieldOrBlank(pointer.yieldPct)} · ${
                   synthetic
@@ -209,10 +228,10 @@ export function Instrument({
                 type="button"
                 aria-pressed={preset === item.id}
                 onClick={() => onPreset(item.id)}
-                className={`shrink-0 border px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase ${
+                className={`shrink-0 rounded-[var(--land-panel-radius)] border px-2.5 py-1 font-mono text-[10px] tracking-[0.12em] uppercase ${
                   preset === item.id
-                    ? "border-[#f4f0e6] text-[#f4f0e6]"
-                    : "border-white/15 text-[#a39e93] hover:border-white/40"
+                    ? "border-[var(--land-ink)] text-[var(--land-ink)]"
+                    : "border-[var(--land-line)] text-[var(--land-muted)] hover:text-[var(--land-ink)]"
                 }`}
               >
                 {item.label}
@@ -221,8 +240,8 @@ export function Instrument({
           </div>
 
           <div className="mt-3">
-            <div className="mb-1 flex items-baseline justify-between font-mono text-[9px] tracking-[0.14em] text-[#7d786e]">
-              <span>2s10s · 10Y minus 2Y · magenta is below zero</span>
+            <div className="mb-1 flex items-baseline justify-between font-mono text-[9px] tracking-[0.14em] text-[var(--land-muted)]">
+              <span>2s10s · 10Y minus 2Y · {spec.accentName} is below zero</span>
               <span>
                 {firstYear}–{lastYear}
               </span>
@@ -246,17 +265,17 @@ export function Instrument({
                 x2="1000"
                 y1={ribbon.zero}
                 y2={ribbon.zero}
-                stroke="#e7e2d8"
+                stroke={spec.ink}
                 strokeOpacity="0.35"
               />
-              <path d={ribbon.series} fill="none" stroke="#d9c7a1" strokeWidth="1.6" />
-              <path d={ribbon.negative} fill="none" stroke="#ff4d8d" strokeWidth="2.2" />
+              <path d={ribbon.series} fill="none" stroke={spec.emerald} strokeWidth="1.6" />
+              <path d={ribbon.negative} fill="none" stroke={spec.accent} strokeWidth="2.2" />
               <line
                 x1={(index / last) * 1000}
                 x2={(index / last) * 1000}
                 y1="0"
                 y2="48"
-                stroke="#f4f0e6"
+                stroke={spec.ink}
                 strokeWidth="1.5"
               />
             </svg>
@@ -275,11 +294,14 @@ export function Instrument({
             />
           </div>
         </div>
-        <div className="order-1 md:order-2">
+        <div className="order-1 rounded-[var(--land-panel-radius)] border border-[var(--land-line)] bg-[var(--land-card)] p-2 shadow-[var(--land-card-shadow)] md:order-2">
           <CrossSection
             snapshot={snapshot}
             maturityMonths={dataset.maturityMonths}
             synthetic={synthetic}
+            ink={spec.ink}
+            muted={spec.muted}
+            accent={spec.accent}
           />
         </div>
       </div>

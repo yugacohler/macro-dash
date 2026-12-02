@@ -74,7 +74,7 @@ export function focusPose(dataset: YieldCurveDataset, date: string): CameraPose 
   const tenYear = snapshot ? observationAt(snapshot, 120)?.yieldPct : undefined;
   const height = yieldToY(tenYear ?? 4);
   return {
-    position: [x + 5.1, Math.max(height + 1.4, 3.2), 5.8],
-    target: [x, height * 0.85, -0.4],
+    position: [x + 5.8, height + 2.8, 6.8],
+    target: [x, height * 0.72, -0.15],
   };
 }
