@@ -1,3 +1,4 @@
+import { sampleYieldRamp, landscapeTheme, type LandscapeThemeId } from "../scene/landscapeTheme";
 import { TEN_YEAR_MONTHS, TWO_YEAR_MONTHS, observationAt, requireYield } from "./curveMath";
 import { sampleYield } from "./curveGaps";
 import type { YieldCurveDataset } from "./types";
@@ -20,22 +21,11 @@ export const SURFACE_LAYOUT = {
 export const MATURITY_INTERVALS = 4;
 
 /**
- * Authored sRGB stops for yield. The shader linearizes these before lighting.
+ * Default study ramp (Banknote Intaglio). The shader samples the same stops.
  * Color repeats yield; it does not encode inversion. Inversion is a separate
- * attribute drawn as a magenta filament.
+ * attribute drawn as the study's accent filament.
  */
-export const YIELD_COLOR_STOPS: readonly {
-  yieldPct: number;
-  rgb: readonly [number, number, number];
-}[] = [
-  { yieldPct: 0, rgb: [0.07, 0.14, 0.34] },
-  { yieldPct: 2, rgb: [0.05, 0.36, 0.5] },
-  { yieldPct: 4, rgb: [0.18, 0.58, 0.54] },
-  { yieldPct: 7, rgb: [0.86, 0.7, 0.38] },
-  { yieldPct: 10, rgb: [0.92, 0.48, 0.22] },
-  { yieldPct: 14, rgb: [0.98, 0.73, 0.42] },
-  { yieldPct: 18, rgb: [1, 0.9, 0.74] },
-];
+export const YIELD_COLOR_STOPS = landscapeTheme("intaglio").stops;
 
 export interface SurfaceMesh {
   timeCount: number;
@@ -49,6 +39,8 @@ export interface SurfaceMesh {
   yields: Float32Array;
   /** 0–1 filament weight. See {@link segmentInversion}. */
   inversion: Float32Array;
+  /** 1 on a prominent yield crest, 0.4 on its neighbors. Editorial draws this in brass. */
+  ridges: Float32Array;
   /** 1 when the vertex is a real sample. 0 is a gap and is not indexed. */
   present: Uint8Array;
   indices: Uint32Array;
@@ -75,37 +67,12 @@ function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-function lerp(a: number, b: number, t: number): number {
-  return a + (b - a) * t;
-}
-
-/** Smooth sRGB sample of the yield ramp. Inversion is intentionally ignored. */
-export function yieldToColor(yieldPct: number): [number, number, number] {
-  const first = YIELD_COLOR_STOPS[0];
-  const last = YIELD_COLOR_STOPS[YIELD_COLOR_STOPS.length - 1];
-  if (!first || !last) {
-    throw new Error("Yield color ramp is empty");
-  }
-  if (yieldPct <= first.yieldPct) return [first.rgb[0], first.rgb[1], first.rgb[2]];
-  if (yieldPct >= last.yieldPct) return [last.rgb[0], last.rgb[1], last.rgb[2]];
-
-  for (let index = 0; index < YIELD_COLOR_STOPS.length - 1; index += 1) {
-    const left = YIELD_COLOR_STOPS[index];
-    const right = YIELD_COLOR_STOPS[index + 1];
-    if (!left || !right) continue;
-    if (yieldPct <= right.yieldPct) {
-      const span = right.yieldPct - left.yieldPct;
-      const t = span === 0 ? 0 : (yieldPct - left.yieldPct) / span;
-      const smooth = t * t * (3 - 2 * t);
-      return [
-        lerp(left.rgb[0], right.rgb[0], smooth),
-        lerp(left.rgb[1], right.rgb[1], smooth),
-        lerp(left.rgb[2], right.rgb[2], smooth),
-      ];
-    }
-  }
-
-  return [last.rgb[0], last.rgb[1], last.rgb[2]];
+/** sRGB sample of a study ramp. Defaults to Intaglio. Inversion is not an input. */
+export function yieldToColor(
+  yieldPct: number,
+  theme: LandscapeThemeId = "intaglio",
+): [number, number, number] {
+  return sampleYieldRamp(yieldPct, theme);
 }
 
 /**
@@ -210,7 +177,68 @@ export interface SurfaceGrid {
  * Triangle winding points the geometric normal upward (+Y) so the terrain
  * faces the camera.
  */
-export function buildSurfaceMesh(grid: SurfaceGrid): SurfaceMesh {
+/**
+ * Prominent crests along time, per maturity.
+ * A vertex is a ridge when it is the maximum of a window and stands at least
+ * `prominence` percent above that window's minimum. Neighbors get a lighter weight
+ * so the editorial brass line has a little width. Gaps stay at 0.
+ */
+export function regimeRidgeWeights(
+  yields: ArrayLike<number>,
+  present: ArrayLike<number>,
+  timeCount: number,
+  maturityCount: number,
+  radius = 18,
+  prominence = 0.75,
+): Float32Array {
+  const ridges = new Float32Array(timeCount * maturityCount);
+  for (let maturity = 0; maturity < maturityCount; maturity += 1) {
+    for (let time = 0; time < timeCount; time += 1) {
+      const vertex = time * maturityCount + maturity;
+      if (present[vertex] !== 1) continue;
+      const value = yields[vertex];
+      if (value === undefined || !Number.isFinite(value)) continue;
+      const lo = Math.max(0, time - radius);
+      const hi = Math.min(timeCount - 1, time + radius);
+      let max = Number.NEGATIVE_INFINITY;
+      let min = Number.POSITIVE_INFINITY;
+      for (let cursor = lo; cursor <= hi; cursor += 1) {
+        const sampleIndex = cursor * maturityCount + maturity;
+        if (present[sampleIndex] !== 1) continue;
+        const sample = yields[sampleIndex];
+        if (sample === undefined || !Number.isFinite(sample)) continue;
+        if (sample > max) max = sample;
+        if (sample < min) min = sample;
+      }
+      if (!Number.isFinite(max) || !Number.isFinite(min)) continue;
+      if (value < max - 1e-4 || max - min < prominence) continue;
+      const previous = time > 0 ? yields[(time - 1) * maturityCount + maturity] : undefined;
+      const next = time + 1 < timeCount ? yields[(time + 1) * maturityCount + maturity] : undefined;
+      const previousOk =
+        previous === undefined || !Number.isFinite(previous) || value >= previous - 1e-4;
+      const nextOk = next === undefined || !Number.isFinite(next) || value >= next - 1e-4;
+      if (!previousOk || !nextOk) continue;
+      ridges[vertex] = 1;
+    }
+  }
+
+  for (let maturity = 0; maturity < maturityCount; maturity += 1) {
+    for (let time = 0; time < timeCount; time += 1) {
+      const vertex = time * maturityCount + maturity;
+      if (present[vertex] !== 1 || ridges[vertex] === 1) continue;
+      const left = time > 0 ? (ridges[(time - 1) * maturityCount + maturity] ?? 0) : 0;
+      const right = time + 1 < timeCount ? (ridges[(time + 1) * maturityCount + maturity] ?? 0) : 0;
+      if (left === 1 || right === 1) ridges[vertex] = 0.4;
+    }
+  }
+
+  return ridges;
+}
+
+export function buildSurfaceMesh(
+  grid: SurfaceGrid,
+  theme: LandscapeThemeId = "intaglio",
+): SurfaceMesh {
   const timeCount = grid.dates.length;
   const maturityCount = grid.maturityMonths.length;
   const count = timeCount * maturityCount;
@@ -238,7 +266,7 @@ export function buildSurfaceMesh(grid: SurfaceGrid): SurfaceMesh {
       const yieldPct = finite ? raw : 0;
       const weight = finite ? (grid.inversion[vertex] ?? 0) : 0;
       const months = grid.maturityMonths[maturityIndex] ?? minMonths;
-      const [red, green, blue] = yieldToColor(yieldPct);
+      const [red, green, blue] = yieldToColor(yieldPct, theme);
       positions[vertex * 3] = finite ? x : 0;
       positions[vertex * 3 + 1] = finite ? yieldToY(yieldPct) : 0;
       positions[vertex * 3 + 2] = finite ? maturityToZ(months, minMonths, maxMonths) : 0;
@@ -276,12 +304,16 @@ export function buildSurfaceMesh(grid: SurfaceGrid): SurfaceMesh {
     colors,
     yields,
     inversion,
+    ridges: regimeRidgeWeights(yields, present, timeCount, maturityCount),
     present,
     indices: new Uint32Array(indices),
   };
 }
 
-export function surfaceFromDataset(dataset: YieldCurveDataset): SurfaceMesh {
+export function surfaceFromDataset(
+  dataset: YieldCurveDataset,
+  theme: LandscapeThemeId = "intaglio",
+): SurfaceMesh {
   const knots = dataset.maturityMonths;
   const maturityMonths = resampleLogMaturities(knots, MATURITY_INTERVALS);
   const timeCount = dataset.snapshots.length;
@@ -328,5 +360,5 @@ export function surfaceFromDataset(dataset: YieldCurveDataset): SurfaceMesh {
     }
   }
 
-  return buildSurfaceMesh({ dates, maturityMonths, yieldPct, inversion });
+  return buildSurfaceMesh({ dates, maturityMonths, yieldPct, inversion }, theme);
 }

@@ -12,7 +12,23 @@ import {
   type SurfaceMesh,
 } from "../data/surface";
 import type { CameraPose } from "./camera";
-import { landscapeFragmentShader, landscapeVertexShader } from "./shaders";
+import {
+  landscapeShaderLook,
+  landscapeTheme,
+  srgbHexToLinear,
+  yieldRampBytes,
+  type LandscapeThemeId,
+} from "./landscapeTheme";
+import {
+  backdropFragmentShader,
+  contactShadowFragmentShader,
+  landscapeFragmentShader,
+  landscapeVertexShader,
+  paperFragmentShader,
+  plinthFragmentShader,
+  uvVertexShader,
+  worldVertexShader,
+} from "./shaders";
 
 export interface SurfacePointer {
   date: string;
@@ -40,6 +56,24 @@ const TENOR_LABELS: readonly { months: number; label: string }[] = [
   { months: 120, label: "10Y" },
   { months: 360, label: "30Y" },
 ];
+
+function ignoreRaycast() {
+  return undefined;
+}
+
+function makeRampTexture(theme: LandscapeThemeId): THREE.DataTexture {
+  const width = 256;
+  const texture = new THREE.DataTexture(yieldRampBytes(theme, width), width, 1);
+  texture.magFilter = theme === "editorial" ? THREE.NearestFilter : THREE.LinearFilter;
+  texture.minFilter = texture.magFilter;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.generateMipmaps = false;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.flipY = false;
+  texture.needsUpdate = true;
+  return texture;
+}
 
 function CameraRig({ pose, engageKey }: { pose: CameraPose; engageKey: number }) {
   const camera = useThree((state) => state.camera);
@@ -96,9 +130,9 @@ function CameraRig({ pose, engageKey }: { pose: CameraPose; engageKey: number })
 function terrainGeometry(surface: SurfaceMesh): THREE.BufferGeometry {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(surface.positions, 3));
-  geometry.setAttribute("aColor", new THREE.BufferAttribute(surface.colors, 3));
   geometry.setAttribute("aYield", new THREE.BufferAttribute(surface.yields, 1));
   geometry.setAttribute("aInversion", new THREE.BufferAttribute(surface.inversion, 1));
+  geometry.setAttribute("aRidge", new THREE.BufferAttribute(surface.ridges, 1));
   geometry.setIndex(new THREE.BufferAttribute(surface.indices, 1));
   geometry.computeVertexNormals();
   return geometry;
@@ -157,24 +191,53 @@ function Terrain({
   surface,
   dataset,
   activeIndex,
+  theme,
   onHover,
   onSelect,
 }: {
   surface: SurfaceMesh;
   dataset: YieldCurveDataset;
   activeIndex: number;
+  theme: LandscapeThemeId;
   onHover: (pointer: SurfacePointer | null) => void;
   onSelect: (index: number) => void;
 }) {
   const geometry = useMemo(() => terrainGeometry(surface), [surface]);
+  const look = useMemo(() => landscapeShaderLook(theme), [theme]);
+  const ramp = useMemo(() => makeRampTexture(theme), [theme]);
+  const liveRamp = useRef(ramp);
   const uniforms = useMemo(
     () => ({
+      uRamp: { value: ramp },
       uActiveX: { value: timeToX(activeIndex, surface.timeCount) },
       uActiveWidth: { value: 0.16 },
+      uRampMax: { value: look.rampMax },
+      uStudy: { value: look.study },
+      uFog: { value: look.fog },
+      uAccent: { value: look.accent },
+      uSlice: { value: look.slice },
+      uInk: { value: look.ink },
+      uPaper: { value: look.paper },
+      uBrass: { value: look.brass },
+      uFogNear: { value: look.fogNear },
+      uFogFar: { value: look.fogFar },
+      uAmbient: { value: look.ambient },
+      uKey: { value: look.key },
+      uFill: { value: look.fill },
+      uWrap: { value: look.wrap },
+      uRelief: { value: look.relief },
+      uKeyDir: { value: look.keyDir },
+      uFillDir: { value: look.fillDir },
     }),
-    [activeIndex, surface.timeCount],
+    [activeIndex, look, ramp, surface.timeCount],
   );
   const hovered = useRef(-1);
+
+  useEffect(() => {
+    const previous = liveRamp.current;
+    liveRamp.current = ramp;
+    if (previous !== ramp) previous.dispose();
+  }, [ramp]);
 
   useEffect(() => () => geometry.dispose(), [geometry]);
 
@@ -217,7 +280,16 @@ function threadPoint(surface: SurfaceMesh, vertex: number): THREE.Vector3 {
   );
 }
 
-function ActiveThread({ surface, index }: { surface: SurfaceMesh; index: number }) {
+function ActiveThread({
+  surface,
+  index,
+  theme,
+}: {
+  surface: SurfaceMesh;
+  index: number;
+  theme: LandscapeThemeId;
+}) {
+  const spec = landscapeTheme(theme);
   const geometry = useMemo(() => {
     const runs: THREE.Vector3[][] = [];
     let current: THREE.Vector3[] = [];
@@ -236,8 +308,8 @@ function ActiveThread({ surface, index }: { surface: SurfaceMesh; index: number 
       .map((points) => {
         const curve = new THREE.CatmullRomCurve3(points, false, "catmullrom", 0.18);
         return {
-          solid: new THREE.TubeGeometry(curve, points.length * 2, 0.02, 5, false),
-          glow: new THREE.TubeGeometry(curve, points.length * 2, 0.055, 5, false),
+          solid: new THREE.TubeGeometry(curve, points.length * 2, 0.026, 5, false),
+          glow: new THREE.TubeGeometry(curve, points.length * 2, 0.064, 5, false),
         };
       });
     const dots = runs
@@ -257,35 +329,45 @@ function ActiveThread({ surface, index }: { surface: SurfaceMesh; index: number 
     [geometry],
   );
 
+  const haloOpacity = theme === "editorial" ? 0.78 : 0.42;
+
   return (
     <group>
       {geometry.tubes.map((tube, tubeIndex) => (
         <group key={tubeIndex}>
           <mesh geometry={tube.glow}>
             <meshBasicMaterial
-              color="#f7f3ea"
+              color={spec.threadHalo}
               transparent
-              opacity={0.28}
+              opacity={haloOpacity}
               toneMapped={false}
               depthWrite={false}
             />
           </mesh>
           <mesh geometry={tube.solid}>
-            <meshBasicMaterial color="#f7f3ea" toneMapped={false} />
+            <meshBasicMaterial color={spec.thread} toneMapped={false} />
           </mesh>
         </group>
       ))}
       {geometry.dots.map((point, dotIndex) => (
         <mesh key={dotIndex} position={point}>
-          <sphereGeometry args={[0.035, 8, 8]} />
-          <meshBasicMaterial color="#f7f3ea" toneMapped={false} />
+          <sphereGeometry args={[0.04, 8, 8]} />
+          <meshBasicMaterial color={spec.thread} toneMapped={false} />
         </mesh>
       ))}
     </group>
   );
 }
 
-function GapRails({ surface, knots }: { surface: SurfaceMesh; knots: readonly number[] }) {
+function GapRails({
+  surface,
+  knots,
+  theme,
+}: {
+  surface: SurfaceMesh;
+  knots: readonly number[];
+  theme: LandscapeThemeId;
+}) {
   const geometry = useMemo(() => {
     if (!surface.present.some((value) => value === 0)) return null;
     const { timeCount, maturityCount, present, positions, maturityMonths } = surface;
@@ -333,12 +415,13 @@ function GapRails({ surface, knots }: { surface: SurfaceMesh; knots: readonly nu
   if (!geometry) return null;
   return (
     <lineSegments geometry={geometry}>
-      <lineBasicMaterial color="#f4f0e6" transparent opacity={0.9} />
+      <lineBasicMaterial color={landscapeTheme(theme).ink} transparent opacity={0.85} />
     </lineSegments>
   );
 }
 
-function Scaffold({ surface }: { surface: SurfaceMesh }) {
+function Scaffold({ surface, theme }: { surface: SurfaceMesh; theme: LandscapeThemeId }) {
+  const spec = landscapeTheme(theme);
   const rails = useMemo(() => {
     const z0 = -SURFACE_LAYOUT.maturitySpan / 2;
     const z1 = SURFACE_LAYOUT.maturitySpan / 2;
@@ -392,7 +475,7 @@ function Scaffold({ surface }: { surface: SurfaceMesh }) {
   return (
     <group>
       <lineSegments geometry={rails}>
-        <lineBasicMaterial color="#8a847a" transparent opacity={0.35} />
+        <lineBasicMaterial color={spec.scaffold} transparent opacity={spec.scaffoldOpacity} />
       </lineSegments>
       <Suspense fallback={null}>
         {DECADES.map((date) => {
@@ -405,7 +488,7 @@ function Scaffold({ surface }: { surface: SurfaceMesh }) {
               characters="0123456789"
               position={[timeToX(decadeIndex, surface.timeCount), -0.18, decadeZ]}
               fontSize={0.26}
-              color="#b7b1a6"
+              color={spec.axis}
               anchorX="center"
               anchorY="top"
             >
@@ -421,7 +504,7 @@ function Scaffold({ surface }: { surface: SurfaceMesh }) {
               characters="0123456789MY"
               position={[labelX, 0.02, maturityToZ(tenor.months, minMonths, maxMonths)]}
               fontSize={0.22}
-              color="#b7b1a6"
+              color={spec.axis}
               anchorX="left"
               anchorY="middle"
             >
@@ -434,11 +517,120 @@ function Scaffold({ surface }: { surface: SurfaceMesh }) {
   );
 }
 
+function SceneTone({ clear }: { clear: string }) {
+  const gl = useThree((state) => state.gl);
+  useEffect(() => {
+    gl.setClearColor(clear);
+  }, [clear, gl]);
+  return null;
+}
+
+function IntaglioGround() {
+  const uniforms = useMemo(
+    () => ({
+      uNear: { value: srgbHexToLinear("#F6F4EC") },
+      uFar: { value: srgbHexToLinear("#EFECE1") },
+    }),
+    [],
+  );
+  return (
+    <group>
+      <mesh position={[0, 11, -26]} renderOrder={-3} raycast={ignoreRaycast}>
+        <planeGeometry args={[96, 46]} />
+        <shaderMaterial vertexShader={uvVertexShader} fragmentShader={backdropFragmentShader} />
+      </mesh>
+      <mesh
+        position={[0, -0.16, -2]}
+        rotation={[-Math.PI / 2, 0, 0]}
+        renderOrder={-2}
+        raycast={ignoreRaycast}
+      >
+        <planeGeometry args={[84, 58]} />
+        <shaderMaterial
+          vertexShader={worldVertexShader}
+          fragmentShader={paperFragmentShader}
+          uniforms={uniforms}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function AlabasterPlinth() {
+  return (
+    <group>
+      <mesh position={[0, -0.46, 0]} raycast={ignoreRaycast}>
+        <boxGeometry args={[33.6, 0.72, 12.2]} />
+        <meshBasicMaterial color="#d5e4db" />
+      </mesh>
+      <mesh position={[0, -0.09, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
+        <planeGeometry args={[31.6, 10.6]} />
+        <shaderMaterial vertexShader={worldVertexShader} fragmentShader={plinthFragmentShader} />
+      </mesh>
+      <mesh position={[0, -0.08, 0]} rotation={[-Math.PI / 2, 0, 0]} raycast={ignoreRaycast}>
+        <planeGeometry args={[30.2, 9.2]} />
+        <shaderMaterial
+          transparent
+          depthWrite={false}
+          vertexShader={worldVertexShader}
+          fragmentShader={contactShadowFragmentShader}
+        />
+      </mesh>
+    </group>
+  );
+}
+
+function PlateFrame({ color, inset }: { color: string; inset: number }) {
+  const geometry = useMemo(() => {
+    const x0 = -SURFACE_LAYOUT.timeSpan / 2 - inset;
+    const x1 = SURFACE_LAYOUT.timeSpan / 2 + inset;
+    const z0 = -SURFACE_LAYOUT.maturitySpan / 2 - inset;
+    const z1 = SURFACE_LAYOUT.maturitySpan / 2 + inset;
+    const y = -0.03;
+    const positions = [
+      x0,
+      y,
+      z0,
+      x1,
+      y,
+      z0,
+      x1,
+      y,
+      z0,
+      x1,
+      y,
+      z1,
+      x1,
+      y,
+      z1,
+      x0,
+      y,
+      z1,
+      x0,
+      y,
+      z1,
+      x0,
+      y,
+      z0,
+    ];
+    const buffer = new THREE.BufferGeometry();
+    buffer.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+    return buffer;
+  }, [inset]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  return (
+    <lineSegments geometry={geometry} raycast={ignoreRaycast}>
+      <lineBasicMaterial color={color} />
+    </lineSegments>
+  );
+}
+
 export function YieldLandscape({
   dataset,
   index,
   pose,
   engageKey,
+  theme,
   onHover,
   onSelect,
 }: {
@@ -446,23 +638,35 @@ export function YieldLandscape({
   index: number;
   pose: CameraPose;
   engageKey: number;
+  theme: LandscapeThemeId;
   onHover: (pointer: SurfacePointer | null) => void;
   onSelect: (index: number) => void;
 }) {
-  const surface = useMemo(() => surfaceFromDataset(dataset), [dataset]);
+  const surface = useMemo(() => surfaceFromDataset(dataset, theme), [dataset, theme]);
+  const spec = landscapeTheme(theme);
   return (
     <>
+      <SceneTone clear={spec.clear} />
       <CameraRig pose={pose} engageKey={engageKey} />
+      {theme === "intaglio" ? <IntaglioGround /> : null}
+      {theme === "alabaster" ? <AlabasterPlinth /> : null}
+      {theme === "editorial" ? (
+        <group>
+          <PlateFrame color={spec.ink} inset={0.08} />
+          <PlateFrame color={spec.ink} inset={0.36} />
+        </group>
+      ) : null}
       <Terrain
         surface={surface}
         dataset={dataset}
         activeIndex={index}
+        theme={theme}
         onHover={onHover}
         onSelect={onSelect}
       />
-      <ActiveThread surface={surface} index={index} />
-      <GapRails surface={surface} knots={dataset.maturityMonths} />
-      <Scaffold surface={surface} />
+      <ActiveThread surface={surface} index={index} theme={theme} />
+      <GapRails surface={surface} knots={dataset.maturityMonths} theme={theme} />
+      <Scaffold surface={surface} theme={theme} />
     </>
   );
 }

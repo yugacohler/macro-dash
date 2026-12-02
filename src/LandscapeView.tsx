@@ -21,6 +21,7 @@ import {
   focusPose,
   type CameraPresetId,
 } from "./scene/camera";
+import { landscapeTheme, type LandscapeThemeId } from "./scene/landscapeTheme";
 import { YieldLandscape, type SurfacePointer } from "./scene/YieldLandscape";
 
 interface BoundaryState {
@@ -43,8 +44,8 @@ class SceneBoundary extends Component<{ children: ReactNode }, BoundaryState> {
       return (
         <div className="grid h-full place-items-center px-6 text-center">
           <div className="max-w-sm">
-            <p className="font-serif text-3xl text-[#f4f0e6]">WebGL unavailable</p>
-            <p className="mt-2 text-sm leading-relaxed text-[#b7b1a6]">
+            <p className="font-serif text-3xl text-[var(--land-ink)]">WebGL unavailable</p>
+            <p className="mt-2 text-sm leading-relaxed text-[var(--land-ink-soft)]">
               The terrain needs WebGL. The cross-section and the tenor readings below still describe
               the selected curve.
             </p>
@@ -56,19 +57,26 @@ class SceneBoundary extends Component<{ children: ReactNode }, BoundaryState> {
   }
 }
 
-export function LandscapeView() {
+export function LandscapeView({ theme }: { theme: LandscapeThemeId }) {
   const series = useYieldDataset();
   if (!series.dataset) {
-    return <DatasetStatus message={series.error ?? "Loading Treasury par yields"} />;
+    return (
+      <DatasetStatus
+        message={series.error ?? "Loading Treasury par yields"}
+        className="text-[var(--land-ink-soft)]"
+      />
+    );
   }
-  return <LandscapeReady dataset={series.dataset} onSelectMode={series.selectMode} />;
+  return <LandscapeReady dataset={series.dataset} theme={theme} onSelectMode={series.selectMode} />;
 }
 
 function LandscapeReady({
   dataset,
+  theme,
   onSelectMode,
 }: {
   dataset: YieldCurveDataset;
+  theme: LandscapeThemeId;
   onSelectMode: (mode: DatasetMode) => void;
 }) {
   const synthetic = dataset.isSynthetic;
@@ -129,8 +137,14 @@ function LandscapeReady({
     }
   };
 
+  const spec = landscapeTheme(theme);
+
   return (
-    <div className="relative h-full overflow-hidden bg-[#07080d] text-[#e7e2d8]">
+    <div
+      className="relative h-full overflow-hidden bg-[var(--land-ground)] text-[var(--land-ink)]"
+      data-testid="yield-landscape"
+      data-theme={theme}
+    >
       <div className="absolute inset-0 touch-none">
         <SceneBoundary>
           <Canvas
@@ -144,10 +158,10 @@ function LandscapeReady({
               failIfMajorPerformanceCaveat: false,
             }}
             onCreated={({ gl }) => {
-              gl.setClearColor("#07080d");
+              gl.setClearColor(spec.clear);
               gl.outputColorSpace = THREE.SRGBColorSpace;
-              gl.toneMapping = THREE.ACESFilmicToneMapping;
-              gl.toneMappingExposure = 1.15;
+              gl.toneMapping = THREE.NoToneMapping;
+              gl.toneMappingExposure = 1;
             }}
           >
             <YieldLandscape
@@ -155,6 +169,7 @@ function LandscapeReady({
               index={surfaceIndex}
               pose={pose}
               engageKey={engageKey}
+              theme={theme}
               onHover={setPointer}
               onSelect={(next) => {
                 setPlaying(false);
@@ -164,10 +179,27 @@ function LandscapeReady({
           </Canvas>
         </SceneBoundary>
       </div>
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_center,transparent_50%,rgba(7,8,13,0.55)_100%)]" />
-      <div className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[34rem] bg-gradient-to-r from-[#07080d] via-[#07080d]/80 to-transparent md:block" />
+      {spec.vignette ? (
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{ background: spec.vignette }}
+        />
+      ) : null}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-[5] h-52 bg-gradient-to-b from-[var(--land-ground)] via-[var(--land-ground)]/75 to-transparent md:hidden" />
+      <div className="pointer-events-none absolute inset-y-0 left-0 z-[5] hidden w-[34rem] bg-gradient-to-r from-[var(--land-ground)] from-40% via-[var(--land-ground)]/80 to-transparent md:block" />
+      {spec.frame > 0 ? (
+        <div
+          className="pointer-events-none absolute inset-0 z-20"
+          style={{ boxShadow: `inset 0 0 0 ${spec.frame}px ${spec.ink}` }}
+        />
+      ) : null}
       <header className="pointer-events-none absolute inset-x-0 top-0 z-10 p-4 md:p-6">
-        <Caption synthetic={synthetic} samplingNote={terrain.note} onSelectMode={onSelectMode} />
+        <Caption
+          synthetic={synthetic}
+          samplingNote={terrain.note}
+          theme={theme}
+          onSelectMode={onSelectMode}
+        />
       </header>
       <div className="absolute inset-x-0 bottom-0 z-10">
         <Instrument
@@ -177,6 +209,7 @@ function LandscapeReady({
           preset={preset}
           presets={presets}
           pointer={pointer}
+          theme={theme}
           onIndex={setIndex}
           onPlaying={setPlaying}
           onPreset={selectPreset}
