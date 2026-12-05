@@ -346,11 +346,14 @@ export function parseCsv(text: string): string[][] {
 
 /**
  * Parse one official yearly CSV.
- * Dates are normalized to YYYY-MM-DD. Empty cells become null. A present
- * numeric cell is kept even when it is 0.00. Unknown headers and values that
- * would have to be rounded are rejected.
+ * Dates are normalized to YYYY-MM-DD. Empty cells, N/A, and "Not published"
+ * become null. A present numeric cell is kept even when it is 0.00. Unknown
+ * headers and values that would have to be rounded are rejected.
  */
-export function parseTreasuryCsv(csv: string, options?: { year?: number }): ParsedTreasuryCsv {
+export function parseTreasuryCsv(
+  csv: string,
+  options?: { year?: number; allowEmpty?: boolean },
+): ParsedTreasuryCsv {
   const table = parseCsv(csv);
   const header = table[0];
   if (!header || header.length < 2) {
@@ -401,7 +404,10 @@ export function parseTreasuryCsv(csv: string, options?: { year?: number }): Pars
     rows.push({ date, values });
   }
 
-  if (rows.length === 0) throw new Error("Treasury CSV has no observation rows");
+  if (rows.length === 0) {
+    if (options?.allowEmpty) return { tenorIds, rows };
+    throw new Error("Treasury CSV has no observation rows");
+  }
   return { tenorIds, rows };
 }
 
@@ -457,6 +463,19 @@ export async function buildTreasuryParYieldDataset(
     dates,
     columns,
   });
+  assertTreasuryIntegrity(dataset);
+  return dataset;
+}
+
+/** Assemble an already-merged yield table and run the same integrity checks as a CSV build. */
+export async function buildTreasuryDatasetFromColumns(input: {
+  history: TreasuryHistory;
+  retrievedOn: string;
+  files: readonly TreasurySourceFile[];
+  dates: readonly string[];
+  columns: Readonly<Record<TreasuryTenorId, readonly (number | null)[]>>;
+}): Promise<TreasuryParYieldDataset> {
+  const dataset = await assembleDataset(input);
   assertTreasuryIntegrity(dataset);
   return dataset;
 }
@@ -768,7 +787,10 @@ export function normalizeTreasuryDate(raw: string): string {
 
 function parseYieldCell(raw: string): number | null {
   const text = raw.trim();
-  if (text === "" || text.toUpperCase() === "N/A" || text.toLowerCase() === "null") return null;
+  const missing = text.toLowerCase().replace(/\s+/g, " ");
+  if (missing === "" || missing === "n/a" || missing === "null" || missing === "not published") {
+    return null;
+  }
   if (!/^-?\d+(\.\d+)?$/.test(text)) {
     throw new Error(`Unrecognized Treasury yield cell: ${raw}`);
   }
