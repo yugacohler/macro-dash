@@ -3,6 +3,14 @@ name: Deploy GitHub Pages
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit to build and deploy. Empty uses the triggering SHA.
+        required: false
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -19,6 +27,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # A GITHUB_TOKEN push does not retrigger this workflow. The refresh
+          # workflow calls it and passes the commit that contains the new data.
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4

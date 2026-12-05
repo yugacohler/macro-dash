@@ -25,7 +25,36 @@ pnpm fetch:treasury
 
 Optional bounds: `pnpm fetch:treasury -- --start 1990 --end 2026`. A second run on unchanged CSVs leaves the file byte-for-byte identical, including the original retrieval date. The parser can also be checked offline. The fixtures in `src/data/fixtures/treasury/` are verbatim excerpts of the official files, and `pnpm test` does not download anything.
 
-The snapshot retrieved on 2026-12-01 has **9,234** business-day rows, **1990-01-02** through **2026-11-30**. Treasury had not yet published 2026-12-01.
+The snapshot retrieved on 2026-12-01 has **9,234** business-day rows, **1990-01-02** through **2026-11-30**. Treasury had not yet published 2026-12-01. That prefix stays pinned. Later business days are appended by the daily refresh below.
+
+## Daily refresh
+
+`pnpm refresh:treasury` keeps the committed file current.
+
+```bash
+pnpm refresh:treasury
+pnpm refresh:treasury -- --dry-run
+```
+
+It downloads the official yearly CSV for the open year (the year of the last stored date) and any later calendar year. Closed years are not fetched. The same parser as `pnpm fetch:treasury` checks the header, tenor columns, dates, and yields. Empty cells, `N/A`, and `Not published` stay null. A number has to be an exact two-decimal yield from 0 through 30 percent per annum.
+
+The merge is idempotent:
+
+- A date already stored must match the upstream print. A different number aborts the run.
+- A stored date missing from that year's CSV aborts the run. History is not truncated.
+- A date that would have to be inserted before the stored end aborts the run.
+- Dates after the stored end are appended in calendar order. The official file is newest-first; the stored file stays oldest-first.
+- Duplicate dates, weekend rows, unknown tenor headers, and malformed CSV abort the run.
+- When the CSV bytes and the yields are unchanged, the file is left alone, including `retrievedOn`.
+- The replacement is written to a temporary file and renamed only after validation. A failed run does not replace the stored dataset.
+
+There is one download attempt per year, with a 60 second timeout and no retry loop. A later year that Treasury has not published yet (HTTP 404) is skipped. Any other HTTP error, or a body that is not the yield CSV, fails the run.
+
+`pnpm fetch:treasury` remains the full rebuild. Use it to audit closed years. The daily job does not re-download them. A new tenor header fails until the loader knows that column, so an unpublished series cannot be silently dropped or invented.
+
+GitHub Actions workflow **Refresh Treasury yields** (`.github/workflows/refresh-treasury.yml`) runs at 00:30 UTC Tuesday through Saturday. That is 7:30 p.m. Eastern Standard Time and 8:30 p.m. Eastern Daylight Time, after the usual 6:00 p.m. ET publication. It also runs from **Run workflow**. The job ingests, runs `pnpm ci`, and pushes the dataset to `main` only when the file changed and the gate passed. A `GITHUB_TOKEN` push does not start `deploy.yml`, so the same workflow calls the deploy workflow on that commit. The client still reads the committed file. It does not call Treasury at runtime.
+
+A failed run is the alert. It is visible on the Actions tab, and the previous dataset stays on `main`. No new secret or paid service is involved. If a publication is delayed past the evening run, the next weekday fetches the open year again and appends every business day still missing. `workflow_dispatch` can do that the same day.
 
 ## Official feeds
 

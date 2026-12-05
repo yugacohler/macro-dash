@@ -7,6 +7,9 @@
  * The yield table is a pure function of the CSV bodies. A second run against
  * unchanged files leaves the committed snapshot byte-for-byte alone, including
  * its original retrieval date.
+ *
+ * Daily updates use `pnpm refresh:treasury`, which fetches the open year only
+ * and appends new business days. This command rebuilds the whole archive.
  */
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -133,7 +136,9 @@ function parseArgs(argv: readonly string[]): CliOptions {
   for (let index = 0; index < argv.length; index += 1) {
     const flag = argv[index];
     const value = argv[index + 1];
-    if (flag === "--start" && value) {
+    if (flag === "--") {
+      continue;
+    } else if (flag === "--start" && value) {
       options.start = readYear(value);
       index += 1;
     } else if (flag === "--end" && value) {

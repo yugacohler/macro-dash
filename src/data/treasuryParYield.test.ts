@@ -7,7 +7,9 @@ import { buildSyntheticYieldCurve } from "./syntheticYieldCurve.ts";
 import {
   STRUCTURAL_FACTS,
   TREASURY_CSV_URL_TEMPLATE,
+  TREASURY_TENORS,
   buildTreasuryParYieldDataset,
+  canonicalYieldTable,
   cellsOn,
   isThirtyYearGap,
   isWeekendIso,
@@ -236,10 +238,24 @@ describe("Treasury CSV parsing", () => {
     await expect(excerpt(1990, `${header}01/02/1991,7.83,8.00\n`)).rejects.toThrow(/outside 1990/);
   });
 
-  it("treats N/A as missing and does not treat an empty cell as zero", () => {
-    const parsed = parseTreasuryCsv('Date,"3 Mo","30 Yr"\n01/02/1990,N/A,\n', { year: 1990 });
+  it("treats N/A and Not published as missing and does not treat an empty cell as zero", () => {
+    const parsed = parseTreasuryCsv(
+      'Date,"3 Mo","30 Yr"\n01/02/1990,N/A,\n01/03/1990,Not published,not published\n',
+      { year: 1990 },
+    );
     expect(parsed.rows[0]?.values.get("3M")).toBeNull();
     expect(parsed.rows[0]?.values.get("30Y")).toBeNull();
+    expect(parsed.rows[1]?.values.get("3M")).toBeNull();
+    expect(parsed.rows[1]?.values.get("30Y")).toBeNull();
+  });
+
+  it("rejects a header-only file unless an unpublished future year is allowed", () => {
+    const header = 'Date,"3 Mo","30 Yr"\n';
+    expect(() => parseTreasuryCsv(header, { year: 1990 })).toThrow(/no observation rows/);
+    expect(parseTreasuryCsv(header, { year: 1990, allowEmpty: true })).toEqual({
+      tenorIds: ["3M", "30Y"],
+      rows: [],
+    });
   });
 });
 
@@ -326,12 +342,27 @@ describe("committed Treasury par yield snapshot", () => {
       monotoneConvexSwitch: "2021-12-06",
     });
     expect(dataset.dates[0]).toBe("1990-01-02");
-    expect(dataset.dates.at(-1)).toBe("2026-11-30");
-    expect(dataset.dates).toHaveLength(9234);
-    expect(dataset.source.files.map((file) => file.year)).toEqual(
-      Array.from({ length: 37 }, (_, index) => 1990 + index),
+    // The 2026-12-01 retrieval is the pinned baseline. Later official rows may
+    // be appended; nothing through this date may move or change.
+    const baselineEnd = "2026-11-30";
+    const baselineRows = 9234;
+    const baselineIndex = dataset.dates.indexOf(baselineEnd);
+    expect(baselineIndex).toBe(baselineRows - 1);
+    const prefixDates = dataset.dates.slice(0, baselineIndex + 1);
+    const prefixColumns = {} as Record<TreasuryTenorId, (number | null)[]>;
+    for (const tenor of TREASURY_TENORS) {
+      prefixColumns[tenor.id] = dataset.columns[tenor.id].slice(0, baselineIndex + 1);
+    }
+    expect(await sha256Hex(canonicalYieldTable(prefixDates, prefixColumns))).toBe(
+      "54e6104dd191bf8ceb9a74af2a5be923b964150f77f10c96d3bf94fe2b3312e8",
     );
-    expect(dataset.source.retrievedOn).toBe("2026-12-01");
+    expect(dataset.dates.length).toBeGreaterThanOrEqual(baselineRows);
+    expect((dataset.dates.at(-1) ?? "") >= baselineEnd).toBe(true);
+    const lastYear = Number((dataset.dates.at(-1) ?? baselineEnd).slice(0, 4));
+    expect(dataset.source.files.map((file) => file.year)).toEqual(
+      Array.from({ length: lastYear - 1990 + 1 }, (_, index) => 1990 + index),
+    );
+    expect(dataset.source.retrievedOn >= "2026-12-01").toBe(true);
 
     for (const print of OFFICIAL_PRINTS) {
       expect(yieldOn(dataset, print.date, print.tenor), `${print.date} ${print.tenor}`).toBe(

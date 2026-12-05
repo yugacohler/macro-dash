@@ -17,6 +17,7 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "fetch:treasury": "node --experimental-strip-types scripts/fetch-treasury-yields.ts",
+    "refresh:treasury": "node --experimental-strip-types scripts/refresh-treasury-yields.ts",
     "ci": "pnpm format:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build"
   },
   "dependencies": {

@@ -31,7 +31,7 @@ The client has three views over one `YieldCurveDataset`. Yield Landscape in Alab
 
 `YieldCurveDataset` carries `provenance`, `units`, and `isSynthetic`. Each observation carries `date`, `maturityMonths`, `yieldPct`, and `sourceType` (`observed` or `interpolated`).
 
-The prototypes default to the official daily par yields. `?data=synthetic` still loads `synthetic-us-treasury-regimes-v1`. Official rows share `YieldDatasetIdentity` (`provenance`, `units`, `isSynthetic: false`, the tenor grid). A tenor Treasury did not print is omitted, not stored as zero. The static file is `public/data/treasury-par-yields-daily.json`, written by `pnpm fetch:treasury`. See [the yield-curve note](../data/treasury-yield-curve.md). A log-linear bridge between two adjacent published tenors is a picture. It is not an official print, and it does not cross a missing tenor.
+The prototypes default to the official daily par yields. `?data=synthetic` still loads `synthetic-us-treasury-regimes-v1`. Official rows share `YieldDatasetIdentity` (`provenance`, `units`, `isSynthetic: false`, the tenor grid). A tenor Treasury did not print is omitted, not stored as zero. The static file is `public/data/treasury-par-yields-daily.json`, written by `pnpm fetch:treasury` and extended by `pnpm refresh:treasury`. See [the yield-curve note](../data/treasury-yield-curve.md). A log-linear bridge between two adjacent published tenors is a picture. It is not an official print, and it does not cross a missing tenor.
 
 ## Build and hosting
 
@@ -39,7 +39,7 @@ Vite builds a static `dist/`. GitHub Actions runs `pnpm ci` on pull requests and
 
 ## What is deliberately absent
 
-- A runtime fetch of Treasury (the official series is a committed snapshot, not a live request)
+- A runtime fetch of Treasury (the official series is a committed snapshot, not a live request; a scheduled job updates that file)
 - A database or API
 - User accounts
 - Any runtime call to an LLM provider

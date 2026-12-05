@@ -47,8 +47,8 @@ The client is a static TypeScript app: React, Vite, Tailwind, and Three.js throu
 
 The synthetic series lives in `src/data/syntheticYieldCurve.ts`. Anchor months are authored shapes for familiar monetary regimes. Other months are cosine interpolation and are flagged `interpolated`. Both kinds are model facts. With `?data=synthetic` the badge reads **SYNTHETIC / ILLUSTRATIVE DATA**.
 
-Official daily par yields are `public/data/treasury-par-yields-daily.json`. `pnpm fetch:treasury` rebuilds it from the Treasury yearly CSVs. Missing tenors stay null. The three prototypes read that file by default. A blank cell was not published. The terrain mesh uses the last business day of each month and says so; the curve and the readings stay on the selected business day.
+Official daily par yields are `public/data/treasury-par-yields-daily.json`. `pnpm fetch:treasury` rebuilds the archive from the yearly CSVs. `pnpm refresh:treasury` appends business days published after the last stored date; [the weekday workflow](.github/workflows/refresh-treasury.yml) does that and redeploys GitHub Pages. Missing tenors stay null. The three prototypes read that file by default. A blank cell was not published. The terrain mesh uses the last business day of each month and says so; the curve and the readings stay on the selected business day.
 
 ## Deploy
 
-Pushes to `main` build a static site for GitHub Pages. The workflow sets `VITE_BASE_PATH=/macro-dash/` so asset URLs match a project site. Local dev and `pnpm build` leave the base at `/`. The repository's Pages source has to be **GitHub Actions** before the deploy workflow can publish.
+Pushes to `main` build a static site for GitHub Pages. The workflow sets `VITE_BASE_PATH=/macro-dash/` so asset URLs match a project site. Local dev and `pnpm build` leave the base at `/`. The repository's Pages source has to be **GitHub Actions** before the deploy workflow can publish. A scheduled refresh commits new Treasury rows with `GITHUB_TOKEN`, which does not retrigger that push deploy, so the refresh workflow calls the deploy workflow on the new commit.

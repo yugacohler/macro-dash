@@ -76,9 +76,10 @@ describe("official yield curve", () => {
     expect(treasury.isSynthetic).toBe(false);
     expect(treasury.units).toBe("percent_per_annum");
     expect(treasury.id).toBe("us-treasury-par-yields-daily-v1");
-    expect(treasury.snapshots).toHaveLength(9234);
+    expect(treasury.snapshots.length).toBeGreaterThanOrEqual(9234);
     expect(treasury.snapshots[0]?.date).toBe("1990-01-02");
-    expect(treasury.snapshots.at(-1)?.date).toBe("2026-11-30");
+    expect(treasury.snapshots[9233]?.date).toBe("2026-11-30");
+    expect((treasury.snapshots.at(-1)?.date ?? "") >= "2026-11-30").toBe(true);
     expect(treasury.provenance).toContain("U.S. Department of the Treasury");
 
     expect(yieldOn("1990-01-02", 3)).toBe(7.83);
@@ -154,9 +155,11 @@ describe("official yield curve", () => {
   it("samples the terrain by month without averaging, and leaves the 30-year gap open", () => {
     const terrain = terrainSample(treasury);
     expect(terrain.note).toContain("last business day of each month");
-    expect(terrain.note).toContain(`${terrain.snapshotIndex.length} of 9234`);
+    expect(terrain.note).toContain(
+      `${terrain.snapshotIndex.length} of ${treasury.snapshots.length}`,
+    );
     expect(terrain.dataset.snapshots.length).toBeGreaterThan(400);
-    expect(terrain.dataset.snapshots.length).toBeLessThan(500);
+    expect(terrain.dataset.snapshots.length).toBeLessThan(treasury.snapshots.length / 10);
     expect(terrain.dataset.snapshots.some((snapshot) => snapshot.date === "1990-01-31")).toBe(true);
     expect(terrain.dataset.snapshots.some((snapshot) => snapshot.date === "2002-02-28")).toBe(true);
 
