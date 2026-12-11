@@ -68,7 +68,8 @@ export function cameraPose(
 /**
  * Flagship camera. Isometric, Front Curve, and Topographic are poses.
  * Reset is the same pose as Isometric; the view bumps the damping so an
- * orbited camera flies home. Front Curve frames the active terrain column.
+ * orbited camera flies home. Front Curve frames the active terrain column
+ * from far enough back that the maturity width and the yield scale fit.
  */
 export const FLAGSHIP_CAMERA_CONTROLS = [
   { id: "isometric", label: "Isometric" },
@@ -116,9 +117,10 @@ export function flagshipCameraPose(
       const x = timeToX(index, count);
       const peak = Math.max(0, ...active.observations.map((observation) => observation.yieldPct));
       const height = yieldToY(peak);
+      const aim = Math.max(yieldToY(5), height * 0.55);
       return {
-        position: [x + 8.8, Math.max(height * 0.7, 2.35), 0.4],
-        target: [x, Math.max(height * 0.42, 1.05), 0],
+        position: [x + 22, aim + 2.4, 0.5],
+        target: [x, aim, 0],
       };
     }
     default: {

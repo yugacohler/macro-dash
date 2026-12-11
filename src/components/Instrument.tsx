@@ -17,6 +17,7 @@ import {
   formatTenor,
   formatYieldOrBlank,
 } from "../lib/format";
+import { LANDSCAPE_PLAYBACK_SPEEDS, type LandscapePlaybackSpeed } from "../data/landscapePlayback";
 import { FLAGSHIP_CAMERA_CONTROLS, type FlagshipCameraId } from "../scene/camera";
 import { landscapeTheme, type LandscapeThemeId } from "../scene/landscapeTheme";
 import type { SurfacePointer } from "../scene/YieldLandscape";
@@ -65,6 +66,7 @@ export function Instrument({
   dataset,
   index,
   playing,
+  speed,
   cameraPreset,
   pointer,
   theme,
@@ -72,6 +74,7 @@ export function Instrument({
   showRecessions,
   onIndex,
   onPlaying,
+  onSpeed,
   onCamera,
   onPin,
   onUnpin,
@@ -81,6 +84,7 @@ export function Instrument({
   dataset: YieldCurveDataset;
   index: number;
   playing: boolean;
+  speed: LandscapePlaybackSpeed;
   cameraPreset: Exclude<FlagshipCameraId, "reset">;
   pointer: SurfacePointer | null;
   theme: LandscapeThemeId;
@@ -88,6 +92,7 @@ export function Instrument({
   showRecessions: boolean;
   onIndex: (index: number) => void;
   onPlaying: (playing: boolean) => void;
+  onSpeed: (speed: LandscapePlaybackSpeed) => void;
   onCamera: (preset: FlagshipCameraId) => void;
   onPin: (date: string) => void;
   onUnpin: (date: string) => void;
@@ -147,96 +152,160 @@ export function Instrument({
       data-testid="instrument-panel"
       className="border-t border-[var(--land-line)] bg-[var(--land-ground)] text-[var(--land-ink)] shadow-[var(--land-shadow)] md:bg-[var(--land-panel)] md:backdrop-blur-md"
     >
-      <div className="mx-auto grid max-w-6xl gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_320px] md:px-6 md:py-4">
-        <div className="min-w-0">
-          <div className="sticky top-0 z-10 -mx-4 bg-[var(--land-ground)] px-4 pb-2 pt-3 md:static md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0">
-            <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  aria-pressed={playing}
-                  aria-keyshortcuts="Space"
-                  aria-label={
-                    playing
-                      ? synthetic
-                        ? "Pause the month sequence"
-                        : "Pause the business-day sequence"
-                      : synthetic
-                        ? "Play the month sequence"
-                        : "Play the business-day sequence"
-                  }
-                  onClick={() => onPlaying(!playing)}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-[var(--land-panel-radius)] border border-[var(--land-line)] text-[var(--land-ink)]"
+      <div className="mx-auto grid max-w-6xl gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] md:items-stretch md:px-6 md:py-4">
+        <div className="sticky top-0 z-10 -mx-4 bg-[var(--land-ground)] px-4 pb-2 pt-3 md:static md:col-start-1 md:row-start-1 md:mx-0 md:bg-transparent md:px-0 md:pb-0 md:pt-0">
+          <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+            <div className="min-w-0">
+              <p className="font-serif text-2xl leading-tight text-[var(--land-ink)] md:text-3xl">
+                {formatLongDate(snapshot.date)}
+              </p>
+              <p className="mt-1 font-mono text-[10px] tracking-[0.14em] text-[var(--land-muted)]">
+                {regime.label} ·{" "}
+                {synthetic
+                  ? anchor
+                    ? "MODEL ANCHOR"
+                    : "INTERPOLATED MONTH"
+                  : snapshot.observations.length === 0
+                    ? "NOT PUBLISHED"
+                    : "OFFICIAL PRINT"}
+              </p>
+            </div>
+            <div className="font-mono text-[11px] leading-5 tabular">
+              <p>
+                <span className="text-[var(--land-muted)]">2s10s </span>
+                <span className={inverted ? "text-[var(--land-accent)]" : "text-[var(--land-ink)]"}>
+                  {formatSpreadOrBlank(spread)}
+                </span>
+              </p>
+              <p>
+                <span className="text-[var(--land-muted)]">3m10y </span>
+                <span
+                  className={billInverted ? "text-[var(--land-accent)]" : "text-[var(--land-ink)]"}
                 >
-                  {playing ? (
-                    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
-                      <rect x="3" y="2" width="3.2" height="12" fill="currentColor" />
-                      <rect x="9.8" y="2" width="3.2" height="12" fill="currentColor" />
-                    </svg>
-                  ) : (
-                    <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
-                      <path d="M4 2.5v11l9-5.5z" fill="currentColor" />
-                    </svg>
-                  )}
-                </button>
-                <div className="min-w-0">
-                  <p className="font-serif text-2xl leading-tight text-[var(--land-ink)] md:text-3xl">
-                    {formatLongDate(snapshot.date)}
-                  </p>
-                  <p className="mt-1 font-mono text-[10px] tracking-[0.14em] text-[var(--land-muted)]">
-                    {regime.label} ·{" "}
-                    {synthetic
-                      ? anchor
-                        ? "MODEL ANCHOR"
-                        : "INTERPOLATED MONTH"
-                      : snapshot.observations.length === 0
-                        ? "NOT PUBLISHED"
-                        : "OFFICIAL PRINT"}
-                  </p>
-                </div>
-              </div>
-              <div className="font-mono text-[11px] leading-5 tabular">
-                <p>
-                  <span className="text-[var(--land-muted)]">2s10s </span>
-                  <span
-                    className={inverted ? "text-[var(--land-accent)]" : "text-[var(--land-ink)]"}
+                  {formatSpreadOrBlank(billSpread)}
+                </span>
+              </p>
+              <p data-testid="inversion-status" className={`pr-1 tracking-[0.16em] ${statusClass}`}>
+                {status}
+              </p>
+            </div>
+          </div>
+          <p
+            data-testid="context-status"
+            className="mt-2 text-[12px] leading-snug text-[var(--land-ink-soft)]"
+          >
+            {synthetic
+              ? "Illustrative series. NBER contractions are annotated on the official Treasury series only."
+              : recession
+                ? `In the ${recession.label} NBER contraction.`
+                : "Not in an NBER recession."}{" "}
+            {episode
+              ? `In a 2s10s inversion episode, ${formatLongDate(episode.start)} – ${formatLongDate(episode.end)}.`
+              : "Not in a 2s10s inversion episode."}
+          </p>
+        </div>
+
+        <section
+          data-testid="curve-stage"
+          className="flex min-h-0 flex-col rounded-[var(--land-panel-radius)] border border-[var(--land-line)] bg-[var(--land-card)] p-3 shadow-[var(--land-card-shadow)] md:col-start-2 md:row-span-2 md:row-start-1"
+        >
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="font-mono text-[10px] tracking-[0.22em] text-[var(--land-muted)]">
+                THIS SLICE
+              </p>
+              <h2 className="font-serif text-[1.7rem] leading-none text-[var(--land-ink)]">
+                Yield curve
+              </h2>
+            </div>
+            <div className="flex shrink-0 items-center gap-1.5">
+              <button
+                type="button"
+                aria-pressed={playing}
+                aria-keyshortcuts="Space"
+                aria-label={
+                  playing
+                    ? "Pause the slice"
+                    : synthetic
+                      ? "Play the curve through the series"
+                      : "Play the curve across the surface"
+                }
+                onClick={() => onPlaying(!playing)}
+                className="grid h-10 w-10 place-items-center rounded-[var(--land-panel-radius)] border border-[var(--land-ink)] text-[var(--land-ink)]"
+              >
+                {playing ? (
+                  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                    <rect x="3" y="2" width="3.2" height="12" fill="currentColor" />
+                    <rect x="9.8" y="2" width="3.2" height="12" fill="currentColor" />
+                  </svg>
+                ) : (
+                  <svg viewBox="0 0 16 16" className="h-3.5 w-3.5" aria-hidden="true">
+                    <path d="M4 2.5v11l9-5.5z" fill="currentColor" />
+                  </svg>
+                )}
+              </button>
+              <div
+                role="group"
+                aria-label="Playback speed"
+                data-testid="playback-speed"
+                className="flex"
+              >
+                {LANDSCAPE_PLAYBACK_SPEEDS.map((item) => (
+                  <button
+                    key={item}
+                    type="button"
+                    aria-pressed={speed === item}
+                    onClick={() => onSpeed(item)}
+                    className={`border px-2 py-2 font-mono text-[10px] tracking-[0.12em] uppercase first:rounded-l-[var(--land-panel-radius)] last:rounded-r-[var(--land-panel-radius)] ${
+                      speed === item
+                        ? "border-[var(--land-ink)] text-[var(--land-ink)]"
+                        : "border-[var(--land-line)] text-[var(--land-muted)]"
+                    }`}
                   >
-                    {formatSpreadOrBlank(spread)}
-                  </span>
-                </p>
-                <p>
-                  <span className="text-[var(--land-muted)]">3m10y </span>
-                  <span
-                    className={
-                      billInverted ? "text-[var(--land-accent)]" : "text-[var(--land-ink)]"
-                    }
-                  >
-                    {formatSpreadOrBlank(billSpread)}
-                  </span>
-                </p>
-                <p
-                  data-testid="inversion-status"
-                  className={`pr-1 tracking-[0.16em] ${statusClass}`}
-                >
-                  {status}
-                </p>
+                    {item}
+                  </button>
+                ))}
               </div>
             </div>
-            <p
-              data-testid="context-status"
-              className="mt-2 text-[12px] leading-snug text-[var(--land-ink-soft)]"
-            >
-              {synthetic
-                ? "Illustrative series. NBER contractions are annotated on the official Treasury series only."
-                : recession
-                  ? `In the ${recession.label} NBER contraction.`
-                  : "Not in an NBER recession."}{" "}
-              {episode
-                ? `In a 2s10s inversion episode, ${formatLongDate(episode.start)} – ${formatLongDate(episode.end)}.`
-                : "Not in a 2s10s inversion episode."}
-            </p>
           </div>
+          <div className="mt-2 min-h-[8.75rem] flex-1 md:min-h-[16rem]">
+            <CrossSection
+              snapshot={snapshot}
+              maturityMonths={dataset.maturityMonths}
+              synthetic={synthetic}
+              ink={spec.ink}
+              muted={spec.muted}
+              accent={spec.accent}
+              comparisons={pinned}
+              svgClassName="h-full min-h-[8.75rem] w-full md:min-h-[16rem]"
+            />
+          </div>
+          <p className="mt-1.5 text-[13px] leading-snug text-[var(--land-ink)]">
+            {synthetic
+              ? "This line is the dark thread. Play walks it one authored month at a time."
+              : "This line is the dark thread on the surface. Play walks it from month to month."}
+          </p>
+          <input
+            className="yield-scrubber mt-2 w-full"
+            type="range"
+            min={0}
+            max={last}
+            value={Math.min(index, last)}
+            aria-label={synthetic ? "Observation month" : "Observation day"}
+            aria-valuetext={formatLongDate(snapshot.date)}
+            onChange={(event) => {
+              onPlaying(false);
+              onIndex(Number(event.target.value));
+            }}
+          />
+          <p className="mt-1 font-mono text-[10px] leading-snug text-[var(--land-muted)]">
+            {synthetic
+              ? "Each frame is an authored month. Nothing is drawn between months."
+              : "Each played frame is that month's official print. Scrub any business day; within a month the thread stays put. Unpublished tenors stay open."}
+          </p>
+        </section>
 
+        <div className="min-w-0 md:col-start-1">
           <p className="mt-2 line-clamp-2 max-w-xl text-[12px] leading-snug text-[var(--land-ink-soft)]">
             {regime.summary}
           </p>
@@ -345,7 +414,7 @@ export function Instrument({
                 }`
               : synthetic
                 ? "Drag to orbit. Point at the surface for a tenor. Click to select that month."
-                : "Drag to orbit. Point at the surface for a tenor. Click to select that business day. The terrain is the month-end print."}
+                : "Drag to orbit. Point at the surface for a tenor. Click a month to select its business day."}
           </p>
 
           <div className="mt-3 flex gap-2 overflow-x-auto" role="group" aria-label="Camera preset">
@@ -438,19 +507,6 @@ export function Instrument({
                 strokeWidth="1.5"
               />
             </svg>
-            <input
-              className="yield-scrubber mt-2 w-full"
-              type="range"
-              min={0}
-              max={last}
-              value={Math.min(index, last)}
-              aria-label={synthetic ? "Observation month" : "Observation day"}
-              aria-valuetext={formatLongDate(snapshot.date)}
-              onChange={(event) => {
-                onPlaying(false);
-                onIndex(Number(event.target.value));
-              }}
-            />
           </div>
 
           <p className="mt-2 line-clamp-3 font-mono text-[9px] leading-relaxed text-[var(--land-muted)] md:line-clamp-2">
@@ -470,17 +526,6 @@ export function Instrument({
               ? "← → month · Shift ← → year · Space play · C pin"
               : "← → business day · Shift ← → month · Space play · C pin"}
           </p>
-        </div>
-        <div className="rounded-[var(--land-panel-radius)] border border-[var(--land-line)] bg-[var(--land-card)] p-3 shadow-[var(--land-card-shadow)]">
-          <CrossSection
-            snapshot={snapshot}
-            maturityMonths={dataset.maturityMonths}
-            synthetic={synthetic}
-            ink={spec.ink}
-            muted={spec.muted}
-            accent={spec.accent}
-            comparisons={pinned}
-          />
         </div>
       </div>
     </div>

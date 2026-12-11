@@ -1,16 +1,9 @@
-import { OrbitControls, Text } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { Suspense, useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import plexFont from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff?url";
 import type { YieldCurveDataset, YieldSourceType } from "../data/types";
-import {
-  SURFACE_LAYOUT,
-  maturityToZ,
-  surfaceFromDataset,
-  timeToX,
-  type SurfaceMesh,
-} from "../data/surface";
+import { SURFACE_LAYOUT, surfaceFromDataset, timeToX, type SurfaceMesh } from "../data/surface";
 import { CAMERA_BLEND, dampToward, type CameraPose } from "./camera";
 import { NBER_CONTRACTIONS, contractionIndexSpan } from "../data/nber";
 import {
@@ -20,6 +13,7 @@ import {
   yieldRampBytes,
   type LandscapeThemeId,
 } from "./landscapeTheme";
+import { AxisGuide, SliceCursor } from "./AxisGuide";
 import {
   backdropFragmentShader,
   contactShadowFragmentShader,
@@ -51,13 +45,6 @@ function indexForLabel(dates: readonly string[], date: string): number {
   const year = date.slice(0, 4);
   return dates.findIndex((item) => item.startsWith(year));
 }
-const TENOR_LABELS: readonly { months: number; label: string }[] = [
-  { months: 3, label: "3M" },
-  { months: 24, label: "2Y" },
-  { months: 120, label: "10Y" },
-  { months: 360, label: "30Y" },
-];
-
 function ignoreRaycast() {
   return undefined;
 }
@@ -468,52 +455,11 @@ function Scaffold({ surface, theme }: { surface: SurfaceMesh; theme: LandscapeTh
 
   useEffect(() => () => rails.dispose(), [rails]);
 
-  const labelX = timeToX(surface.timeCount - 1, surface.timeCount) + 0.85;
-  const decadeZ = SURFACE_LAYOUT.maturitySpan / 2 + 0.62;
-  const minMonths = surface.maturityMonths[0] ?? 3;
-  const maxMonths = surface.maturityMonths[surface.maturityMonths.length - 1] ?? 360;
-
   return (
     <group>
       <lineSegments geometry={rails}>
         <lineBasicMaterial color={spec.scaffold} transparent opacity={spec.scaffoldOpacity} />
       </lineSegments>
-      <Suspense fallback={null}>
-        {DECADES.map((date) => {
-          const decadeIndex = indexForLabel(surface.dates, date);
-          if (decadeIndex < 0) return null;
-          return (
-            <Text
-              key={date}
-              font={plexFont}
-              characters="0123456789"
-              position={[timeToX(decadeIndex, surface.timeCount), -0.18, decadeZ]}
-              fontSize={0.26}
-              color={spec.axis}
-              anchorX="center"
-              anchorY="top"
-            >
-              {date.slice(0, 4)}
-            </Text>
-          );
-        })}
-        {(minMonths < 2 ? [{ months: 1, label: "1M" }, ...TENOR_LABELS] : TENOR_LABELS).map(
-          (tenor) => (
-            <Text
-              key={tenor.label}
-              font={plexFont}
-              characters="0123456789MY"
-              position={[labelX, 0.02, maturityToZ(tenor.months, minMonths, maxMonths)]}
-              fontSize={0.22}
-              color={spec.axis}
-              anchorX="left"
-              anchorY="middle"
-            >
-              {tenor.label}
-            </Text>
-          ),
-        )}
-      </Suspense>
     </group>
   );
 }
@@ -792,6 +738,8 @@ export function YieldLandscape({
       <ActiveThread surface={surface} index={index} theme={theme} />
       <ReferenceThreads surface={surface} threads={comparisons} />
       <GapRails surface={surface} knots={dataset.maturityMonths} theme={theme} />
+      <SliceCursor timeIndex={index} timeCount={surface.timeCount} color={spec.thread} />
+      <AxisGuide dataset={dataset} index={index} theme={theme} />
       <Scaffold surface={surface} theme={theme} />
     </>
   );

@@ -2,7 +2,7 @@
 
 Macro Dash is an independent project in three parts: a macroeconomic research instrument, a piece of statistical and computational art, and an experiment in autonomous software engineering.
 
-The flagship is an explorer of the US Treasury yield curve — observation date, maturity, and yield — with room for more indicators later. The first prototype, **Yield Landscape**, draws that curve as a terrain. **Temporal Current** (`?prototype=ribbon`) draws the same series as a luminous trail. **Hypsometric Plan** (`?prototype=heatmap`) draws it as a topographic heatmap with iso-yield contours. Yield Landscape stays the default (`?prototype=landscape`, or no parameter). The default series is the official daily par yield snapshot. `?data=synthetic` keeps the labeled illustrative scenario.
+The flagship is an explorer of the US Treasury yield curve — observation date, maturity, and yield — with room for more indicators later. The terrain is the full history; the date selects one slice, and the 2D curve plays that slice through time. The first prototype, **Yield Landscape**, draws that curve as a terrain. **Temporal Current** (`?prototype=ribbon`) draws the same series as a luminous trail. **Hypsometric Plan** (`?prototype=heatmap`) draws it as a topographic heatmap with iso-yield contours. Yield Landscape stays the default (`?prototype=landscape`, or no parameter). The default series is the official daily par yield snapshot. `?data=synthetic` keeps the labeled illustrative scenario.
 
 ## Quickstart
 
