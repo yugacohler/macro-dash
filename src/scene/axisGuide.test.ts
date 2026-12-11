@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { SURFACE_LAYOUT, timeToX, yieldToY } from "../data/surface";
 import {
   AXIS_TITLES,
+  dateAxisRule,
   dateAxisTitle,
+  maturityAxisRule,
   maturityAxisTitle,
   tenorAxisLabels,
   yearAxisLabels,
@@ -44,37 +46,81 @@ describe("yield axis ticks", () => {
   });
 });
 
+function apart(
+  left: { x: number; y: number; z: number },
+  right: { x: number; y: number; z: number },
+) {
+  return Math.hypot(left.x - right.x, left.y - right.y, left.z - right.z);
+}
+
 describe("axis titles", () => {
-  it("names date, log maturity, and yield in percent", () => {
+  it("seats each title on its own axis", () => {
     const count = 48;
     const date = dateAxisTitle(count);
+    const dateRule = dateAxisRule(count);
     const maturity = maturityAxisTitle(count);
+    const maturityRule = maturityAxisRule(count);
+    const anchor = yieldAxisAnchor(10, count);
     const yieldTitle = yieldAxisTitle(10, count, 8);
+    const nearLip = SURFACE_LAYOUT.maturitySpan / 2;
+    const recent = timeToX(count - 1, count);
+
     expect(date.text).toBe(AXIS_TITLES.date);
     expect(maturity.title.text).toBe(AXIS_TITLES.maturity);
     expect(maturity.scale.text).toBe(AXIS_TITLES.maturityScale);
     expect(yieldTitle.title.text).toBe(AXIS_TITLES.yield);
     expect(yieldTitle.unit.text).toBe(AXIS_TITLES.yieldUnit);
-    expect(date.x).toBeGreaterThan(0);
-    expect(date.z).toBeLessThan(-SURFACE_LAYOUT.maturitySpan / 2);
-    expect(Math.abs(maturity.title.x)).toBeLessThan(SURFACE_LAYOUT.timeSpan / 2);
-    expect(maturity.title.z).toBeLessThan(-SURFACE_LAYOUT.maturitySpan / 2);
-    expect(maturity.title.y).toBeGreaterThan(maturity.scale.y);
-    expect(yieldTitle.title.x).toBeLessThan(yieldAxisAnchor(10, count).x);
+
+    expect(dateRule.z).toBeGreaterThan(nearLip);
+    expect(dateRule.x1).toBeGreaterThan(dateRule.x0);
+    expect(date.z).toBeGreaterThan(dateRule.z);
+    expect(date.x).toBeGreaterThan(dateRule.x0);
+    expect(date.x).toBeLessThan(dateRule.x1);
+    expect(date.y).toBeLessThan(1);
+
+    expect(maturityRule.x).toBeGreaterThan(recent);
+    expect(maturityRule.z1).toBeGreaterThan(nearLip);
+    expect(maturity.title.x).toBeGreaterThan(maturityRule.x);
+    expect(maturity.scale.x).toBeCloseTo(maturity.title.x, 8);
+    expect(maturity.title.z).toBeGreaterThan(nearLip);
+    expect(maturity.scale.z).toBeGreaterThan(nearLip);
+    expect(Math.abs(maturity.title.y - maturity.scale.y)).toBeLessThan(0.2);
+    const alongEdge = Math.abs(maturity.title.z - maturity.scale.z);
+    expect(alongEdge).toBeGreaterThan(1.8);
+    expect(alongEdge).toBeLessThan(3.2);
+
+    const staffGap = Math.hypot(yieldTitle.title.x - anchor.x, yieldTitle.title.z - anchor.z);
+    expect(staffGap).toBeLessThan(1.35);
+    expect(yieldTitle.unit.y).toBeGreaterThan(yieldStaffTop(8));
     expect(yieldTitle.title.y).toBeGreaterThan(yieldTitle.unit.y);
+    expect(apart(yieldTitle.title, yieldTitle.unit)).toBeGreaterThan(0.4);
+    expect(apart(yieldTitle.title, yieldTitle.unit)).toBeLessThan(1.2);
+
+    expect(apart(date, maturity.title)).toBeGreaterThan(4);
+    expect(apart(date, yieldTitle.title)).toBeGreaterThan(4);
+    expect(apart(maturity.title, yieldTitle.title)).toBeGreaterThan(4);
   });
 
-  it("puts decade years and tenor names where the default frame can see them", () => {
+  it("puts decade years on the date lip and tenor names on the recent edge", () => {
     const dates = ["1990-01-31", "2000-06-30", "2010-01-29", "2020-03-31", "2024-01-31"];
     const years = yearAxisLabels(dates);
+    const nearLip = SURFACE_LAYOUT.maturitySpan / 2;
     expect(years.map((label) => label.text)).toEqual(["2000", "2010", "2020"]);
+    const dateRule = dateAxisRule(dates.length);
     for (const label of years) {
-      expect(label.z).toBeLessThan(-SURFACE_LAYOUT.maturitySpan / 2);
+      expect(label.z).toBeGreaterThan(nearLip);
+      expect(label.z).toBeGreaterThan(dateRule.z);
+      expect(label.y).toBeLessThan(1);
     }
     const tenors = tenorAxisLabels(1, 360, 40);
     expect(tenors.map((label) => label.text)).toEqual(["3M", "2Y", "10Y", "30Y"]);
+    const rule = maturityAxisRule(40);
     const end = timeToX(39, 40);
-    for (const label of tenors) expect(label.x).toBeLessThan(end);
+    for (const label of tenors) {
+      expect(label.x).toBeGreaterThan(end);
+      expect(label.x).toBeGreaterThan(rule.x);
+      expect(label.y).toBeLessThan(1);
+    }
     expect(tenors.some((label) => label.text === "1M")).toBe(false);
   });
 });
