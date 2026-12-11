@@ -87,10 +87,13 @@ export function dampToward(current: number, goal: number, blend: number): number
   return current + (goal - current) * blend;
 }
 
-/** Three-quarter view. The mass sits right of the placard, above the instrument card. */
+/**
+ * Three-quarter view. The stage is the region above the instrument, so the
+ * mass is framed into that shorter canvas, right of the placard.
+ */
 export const ISOMETRIC_POSE: CameraPose = {
-  position: [-12.5, 12.4, 18.5],
-  target: [1.4, 1.7, -0.3],
+  position: [-11.2, 11.4, 16.8],
+  target: [2.0, 1.85, -0.15],
 };
 
 const TOPOGRAPHIC_POSE: CameraPose = {
