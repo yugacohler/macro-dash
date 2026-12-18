@@ -4,9 +4,9 @@ import { observationAt, read2s10s } from "../data/curveMath";
 import type { YieldCurveSnapshot } from "../data/types";
 import { formatLongDate, formatTenor } from "../lib/format";
 
-const WIDTH = 320;
-const HEIGHT = 168;
-const PAD = { left: 30, right: 8, top: 12, bottom: 22 };
+const WIDTH = 480;
+const HEIGHT = 280;
+const PAD = { left: 52, right: 18, top: 18, bottom: 40 };
 const Y_MAX = 18;
 
 function xOf(maturityMonths: number, minMonths: number, maxMonths: number): number {
@@ -43,6 +43,7 @@ export function CrossSection({
   muted,
   accent,
   comparisons = [],
+  svgClassName = "h-full w-full",
 }: {
   snapshot: YieldCurveSnapshot;
   maturityMonths: readonly number[];
@@ -51,6 +52,7 @@ export function CrossSection({
   muted: string;
   accent: string;
   comparisons?: readonly YieldCurveSnapshot[];
+  svgClassName?: string;
 }) {
   const minMonths = maturityMonths[0] ?? 3;
   const maxMonths = maturityMonths[maturityMonths.length - 1] ?? 360;
@@ -72,7 +74,7 @@ export function CrossSection({
             ? `. Pinned comparison ${comparisons.map((curve) => formatLongDate(curve.date)).join(" and ")}`
             : ""
         }`}
-        className="h-28 w-full md:h-40"
+        className={svgClassName}
       >
         {grid.map((level) => (
           <g key={level}>
@@ -85,11 +87,11 @@ export function CrossSection({
               strokeOpacity={level === 0 ? 0.4 : 0.16}
             />
             <text
-              x={PAD.left - 6}
-              y={yOf(level) + 3}
+              x={PAD.left - 8}
+              y={yOf(level) + 4}
               textAnchor="end"
               fill={muted}
-              fontSize="9"
+              fontSize="13"
               fontFamily="IBM Plex Mono, ui-monospace, monospace"
             >
               {level}
@@ -148,21 +150,40 @@ export function CrossSection({
             />
           );
         })}
+        <text
+          transform={`translate(14 ${(PAD.top + HEIGHT - PAD.bottom) / 2}) rotate(-90)`}
+          textAnchor="middle"
+          fill={muted}
+          fontSize="12"
+          fontFamily="IBM Plex Mono, ui-monospace, monospace"
+        >
+          % per annum
+        </text>
+        <text
+          x={(PAD.left + WIDTH - PAD.right) / 2}
+          y={HEIGHT - 8}
+          textAnchor="middle"
+          fill={muted}
+          fontSize="12"
+          fontFamily="IBM Plex Mono, ui-monospace, monospace"
+        >
+          Maturity (log scale)
+        </text>
         {axisLabels.map((months) => (
           <text
             key={months}
             x={xOf(months, minMonths, maxMonths)}
-            y={HEIGHT - 6}
+            y={HEIGHT - 22}
             textAnchor="middle"
             fill={muted}
-            fontSize="9"
+            fontSize="13"
             fontFamily="IBM Plex Mono, ui-monospace, monospace"
           >
             {formatTenor(months)}
           </text>
         ))}
       </svg>
-      <figcaption className="mt-1 font-mono text-[9px] leading-snug tracking-wide text-[var(--land-muted)]">
+      <figcaption className="mt-1 font-mono text-[11px] leading-snug tracking-wide text-[var(--land-ink-soft)]">
         Log maturity. % per annum. Solid is the active day
         {comparisons.length > 0 ? "; dashed emerald-slate is a pinned date" : ""}. Burgundy marks
         only the active curve's inverted segment. The dashed horizontal mark is the 10-year.
