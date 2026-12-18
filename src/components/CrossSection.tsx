@@ -3,11 +3,12 @@ import { adjacentPublishedPairs } from "../data/curveGaps";
 import { observationAt, read2s10s } from "../data/curveMath";
 import type { YieldCurveSnapshot } from "../data/types";
 import { formatLongDate, formatTenor } from "../lib/format";
+import { curveYieldDomain, curveYieldY } from "./curveScale";
 
 const WIDTH = 480;
 const HEIGHT = 280;
 const PAD = { left: 52, right: 18, top: 18, bottom: 40 };
-const Y_MAX = 18;
+const PLOT = { top: PAD.top, height: HEIGHT - PAD.top - PAD.bottom };
 
 function xOf(maturityMonths: number, minMonths: number, maxMonths: number): number {
   const t =
@@ -15,9 +16,8 @@ function xOf(maturityMonths: number, minMonths: number, maxMonths: number): numb
   return PAD.left + t * (WIDTH - PAD.left - PAD.right);
 }
 
-function yOf(yieldPct: number): number {
-  const t = Math.min(Y_MAX, Math.max(0, yieldPct)) / Y_MAX;
-  return PAD.top + (1 - t) * (HEIGHT - PAD.top - PAD.bottom);
+function yOf(yieldPct: number, max: number): number {
+  return curveYieldY(yieldPct, max, PLOT);
 }
 
 function comparisonPath(
@@ -25,11 +25,12 @@ function comparisonPath(
   maturityMonths: readonly number[],
   minMonths: number,
   maxMonths: number,
+  yMax: number,
 ): string {
   return adjacentPublishedPairs(maturityMonths, curve)
     .map(([left, right]) => {
-      const move = `M${xOf(left.maturityMonths, minMonths, maxMonths).toFixed(2)} ${yOf(left.yieldPct).toFixed(2)}`;
-      const line = `L${xOf(right.maturityMonths, minMonths, maxMonths).toFixed(2)} ${yOf(right.yieldPct).toFixed(2)}`;
+      const move = `M${xOf(left.maturityMonths, minMonths, maxMonths).toFixed(2)} ${yOf(left.yieldPct, yMax).toFixed(2)}`;
+      const line = `L${xOf(right.maturityMonths, minMonths, maxMonths).toFixed(2)} ${yOf(right.yieldPct, yMax).toFixed(2)}`;
       return `${move} ${line}`;
     })
     .join(" ");
@@ -59,7 +60,8 @@ export function CrossSection({
   const tenYear = observationAt(snapshot, 120)?.yieldPct;
   const spread = read2s10s(snapshot);
   const inverted = spread !== null && spread < 0;
-  const grid = [0, 5, 10, 15];
+  const domain = curveYieldDomain(synthetic);
+  const grid = domain.ticks;
   const pairs = adjacentPublishedPairs(maturityMonths, snapshot);
   const axisLabels =
     minMonths === 3 && maxMonths === 360 ? [3, 24, 120, 360] : [minMonths, 24, 120, maxMonths];
@@ -81,14 +83,14 @@ export function CrossSection({
             <line
               x1={PAD.left}
               x2={WIDTH - PAD.right}
-              y1={yOf(level)}
-              y2={yOf(level)}
+              y1={yOf(level, domain.max)}
+              y2={yOf(level, domain.max)}
               stroke={ink}
               strokeOpacity={level === 0 ? 0.4 : 0.16}
             />
             <text
               x={PAD.left - 8}
-              y={yOf(level) + 4}
+              y={yOf(level, domain.max) + 4}
               textAnchor="end"
               fill={muted}
               fontSize="13"
@@ -101,7 +103,7 @@ export function CrossSection({
         {comparisons.map((curve, index) => (
           <path
             key={curve.date}
-            d={comparisonPath(curve, maturityMonths, minMonths, maxMonths)}
+            d={comparisonPath(curve, maturityMonths, minMonths, maxMonths, domain.max)}
             fill="none"
             stroke={comparisonStroke(index)}
             strokeWidth="1.5"
@@ -113,8 +115,8 @@ export function CrossSection({
           <line
             x1={xOf(minMonths, minMonths, maxMonths)}
             x2={xOf(120, minMonths, maxMonths)}
-            y1={yOf(tenYear)}
-            y2={yOf(tenYear)}
+            y1={yOf(tenYear, domain.max)}
+            y2={yOf(tenYear, domain.max)}
             stroke={accent}
             strokeOpacity={inverted ? 0.85 : 0.28}
             strokeDasharray="3 3"
@@ -130,9 +132,9 @@ export function CrossSection({
             <line
               key={observation.maturityMonths}
               x1={xOf(observation.maturityMonths, minMonths, maxMonths)}
-              y1={yOf(observation.yieldPct)}
+              y1={yOf(observation.yieldPct, domain.max)}
               x2={xOf(next.maturityMonths, minMonths, maxMonths)}
-              y2={yOf(next.yieldPct)}
+              y2={yOf(next.yieldPct, domain.max)}
               stroke={hot ? accent : ink}
               strokeWidth={hot ? 2.2 : 1.6}
             />
@@ -144,7 +146,7 @@ export function CrossSection({
             <circle
               key={observation.maturityMonths}
               cx={xOf(observation.maturityMonths, minMonths, maxMonths)}
-              cy={yOf(observation.yieldPct)}
+              cy={yOf(observation.yieldPct, domain.max)}
               r={marked ? 2.6 : 1.7}
               fill={marked && inverted && observation.maturityMonths === 24 ? accent : ink}
             />
