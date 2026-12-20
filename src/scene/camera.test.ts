@@ -51,6 +51,7 @@ describe("camera presets", () => {
     const later = flagshipCameraPose("front", dataset, indexOfDate(dataset, "2020-03-01"));
     expect(early.target[0]).not.toBeCloseTo(later.target[0], 2);
     expect(later.position[0]).toBeGreaterThan(later.target[0]);
+    expect(later.position[0] - later.target[0]).toBeGreaterThan(14);
     expect(Math.abs(later.position[2] - later.target[2])).toBeLessThan(1);
     expect(later.position[1]).toBeGreaterThan(later.target[1]);
   });
