@@ -266,7 +266,7 @@ function LandscapeReady({
 
   return (
     <div
-      className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[var(--land-ground)] text-[var(--land-ink)] md:block"
+      className="relative flex h-full min-h-0 flex-col overflow-hidden bg-[var(--land-ground)] text-[var(--land-ink)]"
       data-testid="yield-landscape"
       data-theme={theme}
       data-camera={cameraPreset}
@@ -284,7 +284,7 @@ function LandscapeReady({
       </header>
       <div
         data-testid="landscape-stage"
-        className="relative z-0 min-h-[120px] flex-1 basis-0 md:absolute md:inset-0 md:min-h-0"
+        className="relative z-0 min-h-[120px] flex-1 basis-0 md:min-h-[320px]"
       >
         <div className="absolute inset-0 touch-none">
           <SceneBoundary>
@@ -338,7 +338,7 @@ function LandscapeReady({
       </div>
       <div
         data-testid="instrument-scroll"
-        className="relative z-30 min-h-0 overflow-y-auto max-md:max-h-[56%] md:absolute md:inset-x-0 md:bottom-0 md:max-h-[52vh]"
+        className="relative z-30 min-h-0 shrink-0 overflow-y-auto max-md:max-h-[56%] md:max-h-[43vh]"
       >
         <Instrument
           dataset={dataset}

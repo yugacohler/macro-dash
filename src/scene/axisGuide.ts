@@ -6,7 +6,8 @@ import { SURFACE_LAYOUT, maturityToZ, timeToX, yieldToY } from "../data/surface"
  *
  * X is the date, Z is logarithmic maturity, Y is yield in percent per annum.
  * Tick positions use the same `yieldToY` scale as the mesh. Nothing here
- * rescales a yield to fit the label.
+ * rescales a yield to fit the label. Each title sits on its axis: date on
+ * the near lip, maturity on the recent edge, yield beside the height staff.
  */
 
 export const AXIS_TITLES = {
@@ -78,18 +79,22 @@ export function yieldAxisTitle(
   const anchor = yieldAxisAnchor(timeIndex, timeCount);
   const ticks = yieldAxisTicks(maxYieldPct);
   const topPct = ticks[ticks.length - 1] ?? 4;
+  const top = yieldToY(topPct);
+  // Stacked just above the top tick, on the staff, so a side view does not
+  // land the words on the numeral.
+  const z = anchor.z - 0.7;
   return {
     title: {
       text: AXIS_TITLES.yield,
-      x: anchor.x - 1.85,
-      y: yieldToY(Math.max(topPct - 1.5, 2)),
-      z: anchor.z - 0.15,
+      x: anchor.x,
+      y: top + 1.05,
+      z,
     },
     unit: {
       text: AXIS_TITLES.yieldUnit,
-      x: anchor.x - 1.85,
-      y: yieldToY(Math.max(topPct - 4, 0.8)),
-      z: anchor.z - 0.15,
+      x: anchor.x,
+      y: top + 0.48,
+      z,
     },
   };
 }
@@ -102,29 +107,67 @@ export function yieldStaffTop(maxYieldPct: number): number {
 }
 
 /**
- * Date title sits on the short-maturity edge, in the later half of the
- * sample, clear of the left placard on the default isometric framing.
+ * The default camera sits on the long-maturity side, so that lip is the
+ * near edge. The date rule runs along it, on the plinth, and the title
+ * sits just in front of the rule between the decade ticks.
  */
+export function dateAxisRule(timeCount: number): { x0: number; x1: number; y: number; z: number } {
+  const count = Math.max(timeCount, 1);
+  return {
+    x0: timeToX(0, count),
+    x1: timeToX(Math.max(count - 1, 0), count),
+    y: 0.05,
+    z: SURFACE_LAYOUT.maturitySpan / 2 + 0.22,
+  };
+}
+
 export function dateAxisTitle(timeCount: number): AxisPoint {
   const count = Math.max(timeCount, 1);
-  const index = Math.round((count - 1) * 0.72);
+  const index = Math.round((count - 1) * 0.38);
+  const rule = dateAxisRule(count);
   return {
     text: AXIS_TITLES.date,
     x: timeToX(index, count),
     y: 0.42,
-    z: -SURFACE_LAYOUT.maturitySpan / 2 - 1.9,
+    z: rule.z + 0.28,
   };
 }
 
 /**
- * Maturity title sits in the same open sky as the date title, beside it,
- * so the default isometric frame can read both.
+ * Maturity runs along the recent edge. The title pair sits at the near
+ * end of that edge, past the longest tenor, on the same rule.
  */
-export function maturityAxisTitle(timeCount: number): { title: AxisPoint; scale: AxisPoint } {
-  const date = dateAxisTitle(timeCount);
+export function maturityAxisRule(timeCount: number): {
+  x: number;
+  y: number;
+  z0: number;
+  z1: number;
+} {
+  const count = Math.max(timeCount, 1);
   return {
-    title: { text: AXIS_TITLES.maturity, x: date.x - 2.2, y: 2.75, z: date.z },
-    scale: { text: AXIS_TITLES.maturityScale, x: date.x + 2.2, y: 2.15, z: date.z },
+    x: timeToX(Math.max(count - 1, 0), count) + 0.28,
+    y: 0.05,
+    z0: -SURFACE_LAYOUT.maturitySpan / 2,
+    z1: SURFACE_LAYOUT.maturitySpan / 2 + 4.7,
+  };
+}
+
+export function maturityAxisTitle(timeCount: number): { title: AxisPoint; scale: AxisPoint } {
+  const rule = maturityAxisRule(timeCount);
+  const x = rule.x + 0.62;
+  return {
+    title: {
+      text: AXIS_TITLES.maturity,
+      x,
+      y: 0.42,
+      z: rule.z1 - 0.2,
+    },
+    scale: {
+      text: AXIS_TITLES.maturityScale,
+      x,
+      y: 0.42,
+      z: rule.z1 - 2.65,
+    },
   };
 }
 
@@ -136,11 +179,11 @@ const AXIS_DECADES = [
   "2020-01-01",
 ] as const;
 
-/** Decade years along the short-maturity edge, outside the mesh. */
+/** Decade years on the near lip, sitting on the date rule. */
 export function yearAxisLabels(dates: readonly string[]): AxisPoint[] {
   const count = dates.length;
   if (count === 0) return [];
-  const z = -SURFACE_LAYOUT.maturitySpan / 2 - 0.62;
+  const rule = dateAxisRule(count);
   const labels: AxisPoint[] = [];
   for (const date of AXIS_DECADES) {
     let index = dates.indexOf(date);
@@ -148,7 +191,7 @@ export function yearAxisLabels(dates: readonly string[]): AxisPoint[] {
     if (index < 0) continue;
     const x = timeToX(index, count);
     if (x < -9) continue;
-    labels.push({ text: date.slice(0, 4), x, y: 1.65, z });
+    labels.push({ text: date.slice(0, 4), x, y: 0.42, z: rule.z + 0.28 });
   }
   return labels;
 }
@@ -161,8 +204,8 @@ const READABLE_TENORS: readonly { months: number; label: string }[] = [
 ];
 
 /**
- * A few tenor names, inset from the recent end so they stay inside the
- * default frame instead of past the clipped corner.
+ * Tenor names on the recent edge, just outside the mesh, at the height
+ * of the maturity rule. They name that edge rather than hovering over it.
  */
 export function tenorAxisLabels(
   minMonths: number,
@@ -170,13 +213,13 @@ export function tenorAxisLabels(
   timeCount: number,
 ): AxisPoint[] {
   const count = Math.max(timeCount, 1);
-  const x = timeToX(Math.max(count - 1, 0), count) - Math.min(2.6, SURFACE_LAYOUT.timeSpan / 4);
+  const rule = maturityAxisRule(count);
   return READABLE_TENORS.filter(
     (tenor) => tenor.months + 1e-6 >= minMonths && tenor.months - 1e-6 <= maxMonths,
   ).map((tenor) => ({
     text: tenor.label,
-    x,
-    y: 2.55,
+    x: rule.x + 0.48,
+    y: 0.42,
     z: maturityToZ(tenor.months, minMonths, maxMonths),
   }));
 }

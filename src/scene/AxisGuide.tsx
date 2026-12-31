@@ -1,13 +1,15 @@
 import { Billboard, Text } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { Suspense, useMemo, useRef } from "react";
+import { Suspense, useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import plexFont from "@fontsource/ibm-plex-mono/files/ibm-plex-mono-latin-400-normal.woff?url";
 import { SURFACE_LAYOUT, timeToX, yieldToY } from "../data/surface";
 import type { YieldCurveDataset } from "../data/types";
 import { landscapeTheme, type LandscapeThemeId } from "./landscapeTheme";
 import {
+  dateAxisRule,
   dateAxisTitle,
+  maturityAxisRule,
   maturityAxisTitle,
   maxObservedYield,
   tenorAxisLabels,
@@ -179,7 +181,45 @@ export function AxisGuide({
   }, [dataset, timeCount]);
   const staffTop = yieldStaffTop(maxYield);
   const tickMarks = yieldAxisTicks(maxYield);
+  const dateRule = useMemo(() => dateAxisRule(timeCount), [timeCount]);
+  const maturityRule = useMemo(() => maturityAxisRule(timeCount), [timeCount]);
   const labels = useRef<THREE.Group>(null);
+  const dateLine = useMemo(() => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(
+        [dateRule.x0, dateRule.y, dateRule.z, dateRule.x1, dateRule.y, dateRule.z],
+        3,
+      ),
+    );
+    return geometry;
+  }, [dateRule]);
+  const maturityLine = useMemo(() => {
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute(
+      "position",
+      new THREE.Float32BufferAttribute(
+        [
+          maturityRule.x,
+          maturityRule.y,
+          maturityRule.z0,
+          maturityRule.x,
+          maturityRule.y,
+          maturityRule.z1,
+        ],
+        3,
+      ),
+    );
+    return geometry;
+  }, [maturityRule]);
+  useEffect(
+    () => () => {
+      dateLine.dispose();
+      maturityLine.dispose();
+    },
+    [dateLine, maturityLine],
+  );
 
   useFrame(({ camera, size }) => {
     const root = labels.current;
@@ -187,85 +227,37 @@ export function AxisGuide({
     camera.getWorldDirection(viewDirection);
     const steep = smoothstep(0.62, 0.92, -viewDirection.y);
     const compact = size.height < 300;
+    if (compact) {
+      for (const child of root.children) child.visible = false;
+      return;
+    }
     const fit = (name: string, x: number, y: number, z: number, fontSize: number, pixels: number) =>
-      placeLabel(
-        root,
-        name,
-        x,
-        y,
-        z,
-        fontSize,
-        compact ? Math.min(pixels, 12) : pixels,
-        camera,
-        size.height,
-      );
+      placeLabel(root, name, x, y, z, fontSize, pixels, camera, size.height);
 
+    // A top-down view collapses the vertical staff. Ease the yield labels
+    // out along the short-maturity side so they stay a row on that staff.
     ticks.forEach((tick, tickIndex) => {
-      if (compact) {
-        fit(tick.text, tick.x, tick.y, tick.z, 0.34, 12);
-        return;
-      }
-      const fan = steep * tickIndex * 1.2;
-      fit(
-        tick.text,
-        steep > 0.5 ? -2 + tickIndex * 1.7 : tick.x - fan,
-        steep > 0.5 ? 1.1 : tick.y + (0.55 - tick.y) * steep,
-        steep > 0.5 ? -3.6 : tick.z - steep * 0.35,
-        0.34,
-        15,
-      );
+      const spread = steep * tickIndex * 1.05;
+      fit(tick.text, tick.x, tick.y, tick.z - spread, 0.34, 15);
     });
-    const fanPast = steep * (ticks.length + 0.35) * 1.2;
-    fit(
-      "yield-title",
-      titles.title.x - fanPast,
-      titles.title.y + (1.05 - titles.title.y) * steep,
-      titles.title.z,
-      0.42,
-      16,
-    );
-    fit(
-      "yield-unit",
-      titles.unit.x - fanPast * 0.65,
-      titles.unit.y + (0.55 - titles.unit.y) * steep,
-      titles.unit.z,
-      0.26,
-      13,
-    );
+    const titleSpread = steep * ticks.length * 1.05;
+    fit("yield-title", titles.title.x, titles.title.y, titles.title.z - titleSpread, 0.42, 16);
+    fit("yield-unit", titles.unit.x, titles.unit.y, titles.unit.z - titleSpread, 0.26, 13);
     fit("date", date.x, date.y, date.z, 0.46, 18);
     fit("maturity", maturity.title.x, maturity.title.y, maturity.title.z, 0.4, 16);
     fit("maturity-scale", maturity.scale.x, maturity.scale.y, maturity.scale.z, 0.3, 13);
-    for (const year of years) {
-      if (compact) {
-        const object = directChild(root, `year-${year.text}`);
-        if (object) object.visible = false;
-      } else fit(`year-${year.text}`, year.x, year.y, year.z, 0.34, 14);
-    }
-    tenors.forEach((tenor, tenorIndex) => {
-      if (compact) {
-        const object = directChild(root, `tenor-${tenor.text}`);
-        if (object) object.visible = false;
-        return;
-      }
-      fit(
-        `tenor-${tenor.text}`,
-        steep > 0.5 ? 3.2 + tenorIndex * 1.45 : tenor.x,
-        steep > 0.5 ? 1.1 : tenor.y,
-        steep > 0.5 ? -2.2 : tenor.z,
-        0.32,
-        14,
-      );
-    });
-    if (compact) {
-      const scale = directChild(root, "maturity-scale");
-      const unit = directChild(root, "yield-unit");
-      if (scale) scale.visible = false;
-      if (unit) unit.visible = false;
-    }
+    for (const year of years) fit(`year-${year.text}`, year.x, year.y, year.z, 0.34, 14);
+    for (const tenor of tenors) fit(`tenor-${tenor.text}`, tenor.x, tenor.y, tenor.z, 0.32, 14);
   });
 
   return (
     <group>
+      <lineSegments geometry={dateLine} raycast={ignoreRaycast}>
+        <lineBasicMaterial color={spec.axis} transparent opacity={0.85} />
+      </lineSegments>
+      <lineSegments geometry={maturityLine} raycast={ignoreRaycast}>
+        <lineBasicMaterial color={spec.axis} transparent opacity={0.85} />
+      </lineSegments>
       <mesh position={[anchor.x, staffTop / 2, anchor.z]} raycast={ignoreRaycast}>
         <boxGeometry args={[0.035, Math.max(staffTop, 0.2), 0.035]} />
         <meshBasicMaterial color={spec.axis} toneMapped={false} />
