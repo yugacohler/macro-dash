@@ -1,5 +1,5 @@
 import { Canvas } from "@react-three/fiber";
-import { Component, useEffect, useMemo, useState, type ReactNode } from "react";
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import * as THREE from "three";
 import { Caption } from "./components/Caption";
 import { DatasetStatus } from "./components/DatasetStatus";
@@ -16,6 +16,13 @@ import {
   unpinDate,
 } from "./data/comparison";
 import type { DatasetMode } from "./data/datasetMode";
+import {
+  DEFAULT_LANDSCAPE_SPEED,
+  advanceSurfacePlayback,
+  landscapePlaybackDelay,
+  startSurfacePlayback,
+  type LandscapePlaybackSpeed,
+} from "./data/landscapePlayback";
 import { initialOfficialIndex, terrainSample } from "./data/officialCurve";
 import { indexOfDate } from "./data/syntheticYieldCurve";
 import type { YieldCurveDataset } from "./data/types";
@@ -109,6 +116,8 @@ function LandscapeReady({
   const terrain = useMemo(() => terrainSample(dataset), [dataset]);
   const [index, setIndex] = useState(() => readInitialIndex(dataset));
   const [playing, setPlaying] = useState(false);
+  const [speed, setSpeed] = useState<LandscapePlaybackSpeed>(DEFAULT_LANDSCAPE_SPEED);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const [cameraPreset, setCameraPreset] = useState<ActiveCamera>("isometric");
   const [engageKey, setEngageKey] = useState(0);
   const [pointer, setPointer] = useState<SurfacePointer | null>(null);
@@ -139,13 +148,43 @@ function LandscapeReady({
     [dataset, pinned, terrain.surfaceIndex],
   );
 
+  const indexRef = useRef(index);
+  const columnsRef = useRef(terrain.snapshotIndex);
+
+  useEffect(() => {
+    indexRef.current = index;
+    columnsRef.current = terrain.snapshotIndex;
+  }, [index, terrain.snapshotIndex]);
+
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const apply = () => setReducedMotion(media.matches);
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+
   useEffect(() => {
     if (!playing) return undefined;
+    const delay = landscapePlaybackDelay(speed, reducedMotion);
     const timer = window.setInterval(() => {
-      setIndex((current) => (current + 1) % dataset.snapshots.length);
-    }, 55);
+      const next = advanceSurfacePlayback(indexRef.current, columnsRef.current);
+      indexRef.current = next.index;
+      setIndex(next.index);
+      if (!next.playing) setPlaying(false);
+    }, delay);
     return () => window.clearInterval(timer);
-  }, [dataset.snapshots.length, playing]);
+  }, [playing, reducedMotion, speed]);
+
+  const togglePlay = () => {
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    const started = startSurfacePlayback(index, terrain.snapshotIndex);
+    setIndex(started.index);
+    setPlaying(started.playing);
+  };
 
   useEffect(() => {
     const date = dataset.snapshots[index]?.date;
@@ -199,7 +238,13 @@ function LandscapeReady({
       if (event.key === " " || event.code === "Space") {
         event.preventDefault();
         event.stopPropagation();
-        setPlaying((current) => !current);
+        if (playing) {
+          setPlaying(false);
+          return;
+        }
+        const started = startSurfacePlayback(index, terrain.snapshotIndex);
+        setIndex(started.index);
+        setPlaying(started.playing);
         return;
       }
       if (event.key === "c" || event.key === "C") {
@@ -212,7 +257,7 @@ function LandscapeReady({
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [dataset, index, synthetic]);
+  }, [dataset, index, playing, synthetic, terrain.snapshotIndex]);
 
   const selectCamera = (next: FlagshipCameraId) => {
     setCameraPreset(next === "reset" ? "isometric" : next);
@@ -239,7 +284,7 @@ function LandscapeReady({
       </header>
       <div
         data-testid="landscape-stage"
-        className="relative z-0 min-h-[200px] flex-1 basis-0 md:absolute md:inset-0 md:min-h-0"
+        className="relative z-0 min-h-[120px] flex-1 basis-0 md:absolute md:inset-0 md:min-h-0"
       >
         <div className="absolute inset-0 touch-none">
           <SceneBoundary>
@@ -293,12 +338,13 @@ function LandscapeReady({
       </div>
       <div
         data-testid="instrument-scroll"
-        className="relative z-30 min-h-0 overflow-y-auto max-md:max-h-[50%] md:absolute md:inset-x-0 md:bottom-0 md:max-h-[52vh]"
+        className="relative z-30 min-h-0 overflow-y-auto max-md:max-h-[56%] md:absolute md:inset-x-0 md:bottom-0 md:max-h-[52vh]"
       >
         <Instrument
           dataset={dataset}
           index={index}
           playing={playing}
+          speed={speed}
           cameraPreset={cameraPreset}
           pointer={pointer}
           theme={theme}
@@ -308,7 +354,11 @@ function LandscapeReady({
             setPlaying(false);
             setIndex(next);
           }}
-          onPlaying={setPlaying}
+          onPlaying={(next) => {
+            if (next) togglePlay();
+            else setPlaying(false);
+          }}
+          onSpeed={setSpeed}
           onCamera={selectCamera}
           onPin={(date) => setPinned((current) => pinDate(current, date))}
           onUnpin={(date) => setPinned((current) => unpinDate(current, date))}

@@ -47,6 +47,7 @@ The research brief is [inspiration.md](inspiration.md). It records the Luminous 
 ## Craft
 
 - Typography does the work that boxes would do in a dashboard. Avoid KPI tiles, decorative gradients, and chartjunk.
-- The 2D curve is drawn directly, with its scale and its 10-year reference line visible.
-- Motion is optional. Playback is user-started. `prefers-reduced-motion` snaps the camera instead of flying it.
+- The 2D curve is drawn directly, with its scale and its 10-year reference line visible. On the flagship it is the selected slice of the terrain. Play walks that curve from one terrain column to the next — a published print, not a blend — and the thread on the surface moves with it.
+- The terrain axes are titled on the object: date, logarithmic maturity, and yield in percent per annum. Yield ticks use the same percent scale as the height.
+- Motion is optional. Playback is user-started. `prefers-reduced-motion` snaps the camera instead of flying it, and slows the slice steps without interpolating them.
 - The layout has to remain readable on a phone: the badge, the date, the spread, the inversion state, and the curve stay on screen.
