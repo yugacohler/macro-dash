@@ -163,7 +163,7 @@
       "id": "monotone-convex",
       "label": "Monotone convex",
       "start": "2021-12-06",
-      "end": "2026-12-30",
+      "end": "2026-12-31",
       "summary": "Official par yields on and after 2021-12-06. Treasury fits the monotone convex method to indicative bid-side quotations collected by the Federal Reserve Bank of New York at or near 3:30 p.m. Those prints are official, and they are a different method from the earlier spline."
     }
   ],
@@ -183,7 +183,7 @@
     "series": "Daily Treasury Par Yield Curve Rates",
     "license": "U.S. government work, public domain, 17 U.S.C. § 105",
     "urlTemplate": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/<YEAR>/all?type=daily_treasury_yield_curve&field_tdr_date_value=<YEAR>&page&_format=csv",
-    "retrievedOn": "2026-12-31",
+    "retrievedOn": "2027-01-01",
     "files": [
       {
         "year": 1990,
@@ -404,12 +404,12 @@
       {
         "year": 2026,
         "url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/2026/all?type=daily_treasury_yield_curve&field_tdr_date_value=2026&page&_format=csv",
-        "sha256": "db998b511ab50d8193a9b992c840b936eed09f12ddb7d4d0bf1e340caa9f534c",
-        "rowCount": 249
+        "sha256": "2ca0e9841bcb371989dee08a9734464fbb96f64741e3e222b7c932aadec73ac4",
+        "rowCount": 250
       }
     ]
   },
-  "contentSha256": "d6a751f8c19a7abaca3938080054a43b8deb7d80878aeed97dfcf998ab914990",
+  "contentSha256": "33e60980e719cb488466d309332e582ac96573b8f6ba0fe66210be21f3f257a8",
   "tenorOrder": [
     "1M",
     "1.5M",
@@ -9681,6 +9681,7 @@
     ["2026-12-24",4.35,4.44,4.48,4.46,4.57,4.66,4.77,4.85,4.85,4.86,4.93,5.04,5.46,5.43],
     ["2026-12-28",4.36,4.45,4.49,4.50,4.57,4.64,4.75,4.85,4.85,4.87,4.94,5.04,5.47,5.44],
     ["2026-12-29",4.34,4.43,4.45,4.47,4.57,4.63,4.75,4.85,4.86,4.89,4.97,5.07,5.49,5.46],
-    ["2026-12-30",4.33,4.43,4.44,4.46,4.55,4.62,4.74,4.83,4.84,4.87,4.95,5.06,5.50,5.47]
+    ["2026-12-30",4.33,4.43,4.44,4.46,4.55,4.62,4.74,4.83,4.84,4.87,4.95,5.06,5.50,5.47],
+    ["2026-12-31",4.37,4.42,4.41,4.46,4.56,4.66,4.82,4.98,5.00,5.04,5.12,5.21,5.62,5.59]
   ]
 }
